@@ -1,226 +1,204 @@
-# First-Time Setup
+# First-time setup
 
-For a fresh clone, run `Update-Branding.ps1 -NewCompany Contoso -NewProduct Assist -Apply`
-after reviewing its dry run. Both brand values are required. The root entry point retains those
-defaults and passes them explicitly to the shared initializer; installation never runs branding.
-Without rebranding, the defaults are `Goodtocode` / `AgentStart`, including the local
-database name and lowercase `agentstart` workflow/resource prefix.
+Follow steps 1-3 from the repository root in PowerShell 7. Step 1 is sufficient for
+a new developer PC; steps 2-3 deploy **development**.
+Stop on errors; do not continue to the next block until the current step succeeds.
 
-Run PowerShell 7 from the clone root. Existing sign-in/workload tenants, a workload subscription,
-an approved Azure OpenAI deployment/key, and Windows LocalDB for local development are prerequisites.
-An empty subscription alone is not sufficient: the current workload IaC does not provision the
-sign-in tenant or Azure OpenAI deployment, and CI tests require the AI endpoint and key.
+For a rebranded clone, review and apply `Update-Branding.ps1` first. The default
+product and workflow prefix used below is `AgentStart` / `agentstart`; replace the
+workflow names in GitHub if you rebrand.
+
+## 1. Configure this PC and its registrations
+
+Run on Windows in PowerShell. These commands install tools and accept their package
+agreements; restart the terminal afterward to refresh PATH. Winget may report that a
+package is already installed; investigate other installation errors before proceeding:
 
 ```powershell
-./Initialize-Installation.ps1 -Mode Cloud -Stage Prepare -Environment development -SqlAuthentication EntraOnly -InstallPrerequisites
-# Publish reviewed source and workflows, then run agentstart-iac.yml with environment=development and runcd=true.
-./Initialize-Installation.ps1 -Mode Cloud -Stage Complete -Environment development
-# Run agentstart-app.yml with environment=development and runcd=true.
+winget install --id Microsoft.PowerShell --exact --source winget --accept-package-agreements --accept-source-agreements
+winget install --id Microsoft.DotNet.SDK.10 --exact --source winget --accept-package-agreements --accept-source-agreements
+winget install --id Git.Git --exact --source winget --accept-package-agreements --accept-source-agreements
+winget install --id Microsoft.AzureCLI --exact --source winget --accept-package-agreements --accept-source-agreements
+winget install --id GitHub.cli --exact --source winget --accept-package-agreements --accept-source-agreements
 ```
 
-Prepare reconciles sign-in registrations and GitHub federation/environment/secrets. It needs a
-user authorized to create or update app registrations, grant consent, and assign the deployment
-identity its Azure role. It prompts privately for missing existing credentials and exits at the IaC checkpoint.
-Secret publishing rejects empty values and fails if any repository/environment is inaccessible
-or any upload fails; a skipped target is not a successful Prepare.
-Complete verifies successful named deployment outputs, adds hosted redirects and provisions
-Entra database users as the authorized signed-in SQL administrator. SQL-auth pipelines provision
-database users automatically. No resource deletion, database reset or authentication conversion occurs.
+If LocalDB is missing and Visual Studio Community 2022 is not installed, this installs
+the IDE and its LocalDB component (not just LocalDB):
 
-For a new local clone, run `./Initialize-Installation.ps1 -Mode Local -Stage Prepare` separately.
-Cloud Prepare is a one-time per-environment bootstrap, not a prerequisite for every clone; Complete
-must be rerun after changes that require SQL access or hosted redirect reconciliation.
-
-Use `-Mode Both` to combine preparation and `-Stage Check` for a non-mutating file/tool check.
-Use `-SkipDatabase` when not using local SQL. `-InstallPrerequisites` installs missing CLI/.NET tools
-through winget; LocalDB and tenant/subscription creation remain external prerequisites.
-
-Pass `-SignInTenantId`, `-SignInInstanceUrl`, `-WorkloadTenantId`, `-SubscriptionId`, `-GitHubOwner`,
-`-GitHubRepository`, and `-ResourceGroupName` to avoid non-secret prompts. Preserve the same
-`-Environment` and `-Instance` for Prepare and Complete. Production requires corresponding IaC
-parameter files and workflow planning to be enabled first; this script does not invent them.
-
-GitHub federation defaults to one `github-agentstart` application shared across environments. Pass
-`-GitHubPrincipalName` to reuse a differently named application; it is retained for
-Complete. Existing matching issuer, subject, and audience credentials are reused, including
-main and pull request subjects, and unrelated credentials are not deleted. Each environment
-still needs its own GitHub environment and deployment permissions in its subscription.
-
-Existing registrations and available credentials are reused. Entra/GitHub cannot reveal old
-credentials, so setup creates an additional credential when a local one is missing. `-RotateSecrets`
-explicitly adds replacements. A dedicated setup user-secrets store retains session state
-across Prepare and Complete and on failure; successful Local Prepare or Cloud Complete removes
-only that session's entries. Runtime credentials stay in their owning project stores. User-secrets
-are not encrypted and must not be committed, printed or exported. Existing `Setup:*` entries in
-application stores are not automatically removed; review them manually, never clear the entire
-store. Missing or mismatched registration credentials are repaired without deleting old
-credentials; affected GitHub secrets are updated and unrelated existing values are preserved.
-
-The API, Web, and integration test projects now have secret stores distinct from Crucible.
-Reconfigure each project using its own store; the previous shared stores are left unchanged.
-
-For Entra-only, select `-SqlAuthentication EntraOnly`, configure an existing workload SQL administrator
-group, and resume as a group member. Prepare validates that the group exists in the workload tenant
-and is security-enabled. Contributor alone is insufficient for SQL user provisioning. For `SqlAuth`, the script
-prompts for the four administrator/migration secrets and uploads them securely. Runtime passwords
-are generated by the provisioning pipeline, not extra setup secrets.
-
-`-CreateRepository` explicitly creates a missing private repository without committing or pushing.
-Publish reviewed source/workflows yourself before running IaC. Cloud Prepare and
-`.github/scripts/repo/New-GithubRepoBootstrap.ps1` create development and production
-if needed, and add the authenticated GitHub user as a production reviewer when none
-exists. Existing reviewers and supported protection settings are preserved. Private
-repositories require GitHub Enterprise for required reviewers. Review environment
-settings, including administrator bypass, before allowing deployment. Advanced
-local-only options remain available in `.github/scripts/setup/Initialize-Development.ps1`; the old root entry points have been replaced.
-
-## Advanced Setup Reference
-
-The following material is retained for manual troubleshooting; use Initialize-Installation.ps1 for the normal sequence.
-
-# Quick-Start Steps
-Use one of the two copy/paste options below.
-
-Local installation/debugging is unchanged: `.github/scripts/setup/Initialize-Development.ps1` still targets LocalDB and
-the existing AI/External ID user-secrets. It does not provision Azure managed identities.
-
-## Azure SQL resource contract (Sequence 1 foundation)
-
-The [workload template](.azure/templates/workload-digitalproduct.bicep) supports independently
-created or referenced SQL servers through `sql.server.kind`: `EntraOnly` requires an existing
-workload-tenant administrator group; `Existing` creates only the product database on an
-owner-approved server. `SqlAuth` selects SQL authentication at creation with
-`administratorLogin` and the separate secure `sqlAdministratorPassword` parameter.
-Standalone parameters select Entra-only SQL and a dedicated API UAMI. LocalDB continues
-to use Windows authentication independently.
-
-Set `api.userAssignedIdentityName` for a dedicated workload-owned UAMI on a reviewed Entra
-deployment. Outputs distinguish Azure RBAC object IDs from SQL/SqlClient client IDs.
-After resource deployment, an authorized SQL administrator runs
-[Set-AzureSqlManagedIdentityUsers.ps1](.azure/scripts/sql/Set-AzureSqlManagedIdentityUsers.ps1)
-with distinct runtime and migration client IDs; it grants DML to runtime and DML/DDL to
-migration without `db_owner` or Graph name lookup.
-
-The hosted workflows read named deployment outputs and use the GitHub OIDC identity for
-migrations. Configure `SQL_ENTRA_ADMIN_GROUP_OBJECT_ID` in IaC YAML `env` (or an environment
-secret when YAML is empty) and the existing
-OIDC tenant/subscription/client IDs, deploy IaC, provision contained users as the administrator,
-then run app CD. Verify SQL-backed behavior, sign-in, least privilege and redeployment.
-IaC fixes authentication at creation and never converts an existing server. The workflow checks
-the existing mode and selects ordinary updates with `sqlCreateServer=false`, omitting creation-only
-authentication properties while reconciling the Entra administrator of workload-owned servers and
-continuing to manage tags, networking, firewall IPs and databases. This can replace the existing
-administrator group with the configured group; review the IaC what-if before deployment.
-Manual redeployments must pass that flag explicitly. Referenced servers must match their configured
-`authentication` (default `EntraOnly`). Deployment locks prevent overlapping
-mutations, not workflow ordering. No live installation is implied by local validation.
-
-For `SqlAuth`, configure four environment secrets before the first IaC run: `SQL_ADMIN_USER`,
-`SQL_ADMIN_PASSWORD`, `SQL_MIGRATION_USER`, and `SQL_MIGRATION_PASSWORD`. IaC and app CD
-automatically provision restricted migration and runtime database users. The runtime password is
-generated and reused from the API App Service connection string; no runtime secrets or manual SQL
-resource changes are needed. The administrator is used only for provisioning, not migrations or runtime.
-Product parameters and both workflows use instance `100`; mode changes require a replacement,
-not a pipeline conversion or automatic deletion. Entra-only remains the default.
-
-Choose the administrator group in the deployment owner's workload tenant; customer deployments
-must not automatically grant publisher access. The current contract requires an administrator
-group, not a no-human-access model. Routine operator access should use separate least-privilege
-database grants. Cloud prototype resets must be separate, explicitly targeted destructive
-operations; local EF resets must not implicitly reset Azure. Rewritten migration baselines
-require an approved disposable cloud database rebuild and contained-user provisioning.
-
-AI authentication and web app secrets remain separate follow-up changes, not extra requirements
-for a local clone. AI test credentials are environment inputs, not baked into published settings.
-
-## Quick-Start: Full Setup (new or first-time environment)
 ```powershell
-# Clone repository
-git clone https://github.com/goodtocode/agent-framework-quick-start.git
-
-# Enter repository root
-cd agent-framework-quick-start
-
-# Install .NET SDK 10
-winget install Microsoft.DotNet.SDK.10 --silent
-
-# Trust local ASP.NET Core HTTPS development certificate (first-time machine setup)
-dotnet dev-certs https --trust
-
-# Install EF CLI
-dotnet tool install --global dotnet-ef
-
-# Fill in the values below, then run the local install script. It creates the Entra app registrations and grants consent,
-# sets the user-secrets for Presentation.Api, Presentation.Web and Tests.Integration, and applies the EF migrations to
-# your local SQL Server (LocalDB). No copy/paste between steps. Omit AzureOpenAIApiKey to be prompted without echo.
-$install = @{
-    EntraInstanceUrl    = "https://<your-tenant-name>.ciamlogin.com"
-    EntraTenantId       = "<entra-tenant-id>"
-    AzureOpenAIEndpoint = "https://<resource>.openai.azure.com/openai/v1"
-    AzureOpenAIApiKey   = "<azure-openai-api-key>"
-}
-./.github/scripts/setup/Initialize-Development.ps1 @install
-
-# Run integration tests
-cd src/Tests.Integration
-dotnet test
-
-# Return to src and run API
-cd ../
-dotnet run --project Presentation.Api/Presentation.Api.csproj
-
-# Run Web app in a second terminal
-dotnet run --project Presentation.Web/Presentation.Web.csproj
+winget install --id Microsoft.VisualStudio.2022.Community --exact --source winget --accept-package-agreements --accept-source-agreements --override '--wait --passive --norestart --add Microsoft.VisualStudio.Component.SQL.LocalDB.Runtime'
 ```
 
-## What the local install script does
-`.github/scripts/setup/Initialize-Development.ps1` sets up localhost only. It never touches GitHub, Azure Pipelines or Azure resources; see "Setting up GitHub Actions to Deploy to Azure" below for CI/CD.
-- **Entra:** registration names use the selected product prefix, for example `agentstart-api-dev-100` and `agentstart-web-dev-100` for the template root entry point. The script grants admin consent and writes the Entra user-secrets. The Web redirect and logout URIs are read from the HTTPS URL in `Presentation.Web/Properties/launchSettings.json`, so they always match your local port.
-- **User-secrets:** `AzureOpenAI:Endpoint` and `AzureOpenAI:ApiKey` for `Presentation.Api` and `Tests.Integration`, and an empty `ApplicationInsights:ConnectionString` for `Presentation.Api` and `Presentation.Web`.
-- **Database:** installs `dotnet-ef` if missing and applies the EF migrations to LocalDB (`Initial Catalog=AgentStart`). Use `-DatabaseConnectionString` for another SQL Server, or `-SkipDatabase` to skip it.
-- **Existing Entra registrations:** add `-SkipEntra` to skip the first step, or use the re-setup block below.
+If Visual Studio 2022 is already installed without LocalDB, add the component to the
+installation path shown by the first command. The installer may request elevation:
 
-**Application Insights:** the apps start without a connection string, with no Azure telemetry (a warning is logged). The connection string only exists after the infrastructure PR deploys. Then set it for both apps from the repo root:
 ```powershell
-dotnet user-secrets set "ApplicationInsights:ConnectionString" "<connection-string>" --project .\src\Presentation.Api\Presentation.Api.csproj
-dotnet user-secrets set "ApplicationInsights:ConnectionString" "<connection-string>" --project .\src\Presentation.Web\Presentation.Web.csproj
+& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products '*' -version '[17.0,18.0)' -property installationPath
+$vsPath = Read-Host 'Enter the path of a Visual Studio 2022 Community, Professional or Enterprise installation'
+$installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+$process = Start-Process $installer -ArgumentList "modify --installPath `"$vsPath`" --add Microsoft.VisualStudio.Component.SQL.LocalDB.Runtime --passive --wait --norestart" -Wait -PassThru
+if ($process.ExitCode -notin 0, 3010) { throw "Visual Studio installer failed: $($process.ExitCode)" }
 ```
-In Azure, the deployment sets the connection string for you.
 
-**Azure OpenAI deployment names:** all committed environments use `chat-fast`, `tool-standard`, `tool-reasoning`, and `embedding-standard`, matching the shared `platform-azure` Foundry deployments. To use different purpose-compatible deployments, update `src/Presentation.Api/appsettings.*.json`, or pass `-ChatDeploymentName`, `-ToolDeploymentName`, `-ToolReasoningDeploymentName`, and `-EmbeddingDeploymentName` to `.github/scripts/setup/Initialize-Development.ps1` for local user-secret overrides only. Deployment names are not secrets.
+Restart PowerShell 7, open the repository root, and sign in using an operator authorized
+to manage registrations, grant consent and configure deployment access:
 
-## Quick-Start: Re-Setup for Existing Entra (no Entra setup scripts)
 ```powershell
-# Enter repository root
-cd <path-to-repo-root>
-
-# Set API secrets (run from the repository root)
-dotnet user-secrets set "EntraExternalId:Instance" "https://<your-tenant-name>.ciamlogin.com" --project .\src\Presentation.Api\Presentation.Api.csproj
-dotnet user-secrets set "EntraExternalId:TenantId" "<entra-tenant-id>" --project .\src\Presentation.Api\Presentation.Api.csproj
-dotnet user-secrets set "EntraExternalId:ClientId" "<api-client-id>" --project .\src\Presentation.Api\Presentation.Api.csproj
-dotnet user-secrets set "EntraExternalId:ValidateAuthority" "true" --project .\src\Presentation.Api\Presentation.Api.csproj
-dotnet user-secrets set "ApplicationInsights:ConnectionString" "" --project .\src\Presentation.Api\Presentation.Api.csproj
-dotnet user-secrets set "AzureOpenAI:Endpoint" "https://<resource>.openai.azure.com/openai/v1" --project .\src\Presentation.Api\Presentation.Api.csproj
-dotnet user-secrets set "AzureOpenAI:ApiKey" "<azure-openai-api-key>" --project .\src\Presentation.Api\Presentation.Api.csproj
-
-# Set Web secrets
-dotnet user-secrets set "BackendApi:ClientId" "<api-client-id>" --project .\src\Presentation.Web\Presentation.Web.csproj
-dotnet user-secrets set "EntraExternalId:Instance" "https://<your-tenant-name>.ciamlogin.com" --project .\src\Presentation.Web\Presentation.Web.csproj
-dotnet user-secrets set "EntraExternalId:TenantId" "<entra-tenant-id>" --project .\src\Presentation.Web\Presentation.Web.csproj
-dotnet user-secrets set "EntraExternalId:ClientId" "<web-client-id>" --project .\src\Presentation.Web\Presentation.Web.csproj
-dotnet user-secrets set "EntraExternalId:ClientSecret" "<web-client-secret>" --project .\src\Presentation.Web\Presentation.Web.csproj
-dotnet user-secrets set "EntraExternalId:ValidateAuthority" "true" --project .\src\Presentation.Web\Presentation.Web.csproj
-dotnet user-secrets set "ApplicationInsights:ConnectionString" "" --project .\src\Presentation.Web\Presentation.Web.csproj
-
-# Set integration test Azure OpenAI secrets
-dotnet user-secrets set "AzureOpenAI:Endpoint" "https://<resource>.openai.azure.com/openai/v1" --project .\src\Tests.Integration\Tests.Integration.csproj
-dotnet user-secrets set "AzureOpenAI:ApiKey" "<azure-openai-api-key>" --project .\src\Tests.Integration\Tests.Integration.csproj
-
-# Optional: EntraExternalId:PasswordResetUrl (Web), and AzureOpenAI:ChatDeploymentName / AzureOpenAI:EmbeddingDeploymentName
-# (Api and Tests.Integration) only when you need to override the appsettings values.
-
-# Create or update SQL schema
-dotnet ef database update --project .\src\Infrastructure.SqlServer\Infrastructure.SqlServer.csproj --startup-project .\src\Presentation.Api\Presentation.Api.csproj --context ApplicationDbContext --connection "Data Source=(localdb)\MSSQLLocalDB;Initial Catalog=AgentStart;Min Pool Size=3;MultipleActiveResultSets=True;Trusted_Connection=Yes;TrustServerCertificate=True;MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30"
+dotnet --list-sdks
+git --version
+sqllocaldb versions
+az version
+gh --version
+az login
+az account list --output table
+az account set --subscription (Read-Host 'Workload subscription ID')
+az account show --output table
+gh auth login
+gh auth status
 ```
 
-For detailed alternatives and troubleshooting, see the Authentication section below.
+Have an existing sign-in tenant and approved Azure OpenAI endpoint and key; the template
+does not provision them.
+
+From the repository root:
+
+```powershell
+.\Initialize-Installation.ps1 -Mode Local -Stage Prepare
+```
+
+Supply the sign-in tenant ID, its authority URL and Azure OpenAI endpoint when prompted.
+Enter the Azure OpenAI key only at the private prompt. The installer reconciles
+registrations and consent, writes project user-secrets, and applies existing LocalDB
+migrations. Use `-SkipDatabase` only when local SQL is not needed. Existing credentials
+are not deleted. User-secrets are unencrypted; do not print, commit or export them.
+
+Start API and Web in **separate terminals**:
+
+```powershell
+dotnet run --project .\src\Presentation.Api --launch-profile SelfHost
+```
+
+```powershell
+dotnet run --project .\src\Presentation.Web --launch-profile SelfHost
+```
+
+## 2. Prepare GitHub and run IaC
+
+For Entra-only SQL, Complete requires an existing workload-tenant security group, an
+authorized SQL administrator and network access; Contributor alone is insufficient.
+Find the group's object ID:
+
+```powershell
+az ad group list --display-name (Read-Host 'SQL administrator group display name') --query '[].{name:displayName,id:id,securityEnabled:securityEnabled}' --output table
+```
+
+From the same clone and PC:
+
+```powershell
+.\Initialize-Installation.ps1 -Mode Cloud -Stage Prepare -Environment development
+```
+
+Answer the workload tenant, subscription, GitHub owner/repository and SQL administrator
+group prompts. Prepare reconciles the template's confidential-client registrations,
+GitHub environment, deployment federation and required secrets. It may add the
+authenticated user as a production reviewer if none exists; review environment
+protection and administrator bypass settings. Private repositories require GitHub
+Enterprise for required reviewers.
+
+For a new default-named resource group only, create it before the what-if:
+
+```powershell
+az group create --name agentstart-dev-wus2-100-rg --location westus2 --output none
+```
+
+Adjust the name and location if the workflow naming slots were changed. The current branch
+must already be published; GitHub also requires the dispatch workflow
+on the default branch and environment rules permitting the feature branch. For an existing
+resource group, dispatch a non-deploying what-if run:
+
+```powershell
+$repo = gh repo view --json nameWithOwner --jq .nameWithOwner
+$branch = git branch --show-current
+if (-not $repo -or -not $branch) { throw 'Select the repository and reviewed feature branch first.' }
+gh workflow run agentstart-iac.yml --repo $repo --ref $branch -f environment=development -f runcd=false
+if ($LASTEXITCODE -ne 0) { throw 'IaC what-if dispatch failed.' }
+gh run list --repo $repo --workflow agentstart-iac.yml --branch $branch --limit 10
+gh run watch (Read-Host 'What-if run ID') --repo $repo --exit-status
+```
+
+If the new run is not yet listed, rerun `gh run list` rather than dispatching again.
+Inspect the what-if run and review SQL administrator, ownership and backups:
+
+```powershell
+$repo = gh repo view --json nameWithOwner --jq .nameWithOwner
+gh run view (Read-Host 'What-if run ID') --repo $repo --log
+```
+
+Then dispatch IaC. `runcd=true` does not pause before deployment:
+
+```powershell
+$repo = gh repo view --json nameWithOwner --jq .nameWithOwner
+$branch = git branch --show-current
+if (-not $repo -or -not $branch) { throw 'Select the repository and reviewed feature branch first.' }
+gh workflow run agentstart-iac.yml --repo $repo --ref $branch -f environment=development -f runcd=true
+if ($LASTEXITCODE -ne 0) { throw 'IaC dispatch failed.' }
+gh run list --repo $repo --workflow agentstart-iac.yml --branch $branch --limit 10
+gh run watch (Read-Host 'IaC deployment run ID') --repo $repo --exit-status
+```
+
+## 3. Complete setup and deploy the app
+
+After IaC succeeds, on the same PC and in the same clone:
+
+```powershell
+.\Initialize-Installation.ps1 -Mode Cloud -Stage Complete -Environment development
+```
+
+Enter the same workload tenant, subscription, GitHub owner/repository, resource group,
+environment and instance used for Prepare when prompted. The template retains some
+session state, but prompts again for these cloud values.
+
+Deploy the app:
+
+```powershell
+$repo = gh repo view --json nameWithOwner --jq .nameWithOwner
+$branch = git branch --show-current
+if (-not $repo -or -not $branch) { throw 'Select the repository and reviewed feature branch first.' }
+gh workflow run agentstart-app.yml --repo $repo --ref $branch -f environment=development -f runcd=true
+if ($LASTEXITCODE -ne 0) { throw 'App workflow dispatch failed.' }
+gh run list --repo $repo --workflow agentstart-app.yml --branch $branch --limit 10
+gh run watch (Read-Host 'App deployment run ID') --repo $repo --exit-status
+```
+
+Open the deployed Web app, then verify sign-in and a real SQL-backed operation:
+
+```powershell
+$targets = & .\.github\scripts\cd\Get-WorkloadDeployment.ps1 -ResourceGroupName 'agentstart-dev-wus2-100-rg' -DeploymentName 'workload-digitalproduct'
+Start-Process $targets.webEndpoint
+```
+
+If watching a run fails, watch that same run ID instead of dispatching another:
+
+```powershell
+$repo = gh repo view --json nameWithOwner --jq .nameWithOwner
+gh run watch (Read-Host 'Existing run ID') --repo $repo --exit-status
+```
+
+This template retains its existing External ID/confidential-client authentication;
+hosted runtime MI is not configured by this initializer. Entra-only SQL can use its
+separate API managed identity. Azure OpenAI continues to use its API key.
+
+## Retry and options
+
+- Retry the failed step. Session state remains in local user-secrets until Complete
+  succeeds; use the same clone, PC, environment and cloud values.
+- On a new PC, rerun step 1. If an old client secret cannot be retrieved, setup adds
+  a credential without deleting the old one.
+- Use `-Stage Check` to check files and tools without configuration changes. Add
+  `-InstallPrerequisites` only when you want setup to install missing CLI/.NET tools.
+- For SQL authentication instead of Entra-only, pass `-SqlAuthentication SqlAuth` to
+  Cloud Prepare and provide the requested administrator and migration credentials.
+  Do not convert an existing SQL server's authentication mode implicitly.
+- The included workflows target development. Production requires separately reviewed
+  parameters, workflow planning, environment protections and a customer-owned SQL
+  administrator group.
