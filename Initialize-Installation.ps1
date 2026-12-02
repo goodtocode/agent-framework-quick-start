@@ -17,7 +17,7 @@ param(
     [ValidateSet('development', 'production')][string]$Environment = 'development',
     [string]$Instance = '100',
     [string]$SignInTenantId,
-    [string]$SignInInstanceUrl,
+    [string]$SignInInstanceUrl = 'https://login.microsoftonline.com/',
     [string]$WorkloadTenantId,
     [string]$SubscriptionId,
     [string]$GitHubOwner,
@@ -35,4 +35,5 @@ param(
 $setupArguments = @{} + $PSBoundParameters
 $setupArguments.CompanyName = $CompanyName
 $setupArguments.ProductName = $ProductName
+$setupArguments.SignInInstanceUrl = $SignInInstanceUrl
 & "$PSScriptRoot/.github/scripts/setup/Initialize-Product.ps1" -RepositoryRoot $PSScriptRoot @setupArguments

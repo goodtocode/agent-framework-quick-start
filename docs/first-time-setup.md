@@ -66,7 +66,15 @@ From the repository root:
 .\Initialize-Installation.ps1 -Mode Local -Stage Prepare
 ```
 
-Supply the sign-in tenant ID, its authority URL and Azure OpenAI endpoint when prompted.
+Supply the sign-in tenant ID and Azure OpenAI endpoint when prompted. The authority
+defaults to `https://login.microsoftonline.com/`, even if an earlier run used a
+different authority. For an External ID or other custom authority, supply
+`-SignInInstanceUrl` explicitly on **every** Local, Cloud Prepare and Cloud Complete run:
+
+```powershell
+.\Initialize-Installation.ps1 -Mode Local -Stage Prepare -SignInInstanceUrl (Read-Host 'Sign-in authority URL')
+```
+
 Enter the Azure OpenAI key only at the private prompt. The installer reconciles
 registrations and consent, writes project user-secrets, and applies existing LocalDB
 migrations. Use `-SkipDatabase` only when local SQL is not needed. Existing credentials
