@@ -76,9 +76,9 @@ different authority. For an External ID or other custom authority, supply
 ```
 
 Enter the Azure OpenAI key only at the private prompt. The installer reconciles
-registrations and consent, writes project user-secrets, and applies existing LocalDB
-migrations. Use `-SkipDatabase` only when local SQL is not needed. Existing credentials
-are not deleted. User-secrets are unencrypted; do not print, commit or export them.
+`agentstart-*-local-100` registrations and consent, writes project user-secrets, and
+applies LocalDB migrations. Use `-SkipDatabase` only when local SQL is not needed.
+User-secrets are unencrypted; do not print, commit or export them.
 
 Start API and Web in **separate terminals**:
 
@@ -200,8 +200,7 @@ separate API managed identity. Azure OpenAI continues to use its API key.
 
 - Retry the failed step. Session state remains in local user-secrets until Complete
   succeeds; use the same clone, PC, environment and cloud values.
-- On a new PC, rerun step 1. If an old client secret cannot be retrieved, setup adds
-  a credential without deleting the old one.
+- On a new PC, rerun step 1.
 - Use `-Stage Check` to check files and tools without configuration changes. Add
   `-InstallPrerequisites` only when you want setup to install missing CLI/.NET tools.
 - For SQL authentication instead of Entra-only, pass `-SqlAuthentication SqlAuth` to
