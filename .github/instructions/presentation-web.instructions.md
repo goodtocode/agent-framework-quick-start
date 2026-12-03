@@ -5,6 +5,7 @@ Applies to `src/Presentation.Web/`.
 
 ## Rules
 - Keep UI logic in components/pages; move business decisions to backend/application.
+- Call only the presentation API via its NSwag-generated client and DTOs, or the identity provider for authentication; do not handcraft API HTTP or serialization.
 - Organize pages and components by feature where possible.
 - Use Fluent UI components consistently when applicable.
 - Ensure accessibility: labels, keyboard navigation, and semantic markup.
