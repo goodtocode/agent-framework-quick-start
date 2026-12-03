@@ -21,6 +21,10 @@ Define implementation expectations for contributors and AI agents.
 - Prefer async/await for I/O.
 - Use structured logging with meaningful context.
 - Validate inbound commands/requests consistently.
+- Keep each command/query request and handler together in `*Command.cs` or `*Query.cs`, with a companion `*CommandValidator.cs` or `*QueryValidator.cs` in the same feature. Run `Goodtocode.Validation` through the mediator pipeline; use `SecuredValidator<T>` for user-scoped requests.
+- Derive user-scoped requests from `UserScopedRequest` or an appropriate derived base. Inject identity via the pipeline and use feature guards for handler invariants and authorization; do not duplicate mediator validation with a request `Validate()` method.
+- Use a feature `*Guard.cs` for invariant, authorization, and error guards; handlers do not throw exceptions directly. Branch normally for legitimate outcomes.
+- Preserve authorization responses: inject and authorize verified identity before secured validation, and test the pipeline and direct handler paths when relevant.
 - Use explicit error handling and return stable outcomes.
 - Convert wire or JSON inputs to typed contracts at the application boundary.
 - Keep AI tool methods thin: map typed arguments to application requests and shape typed outcomes for conversation.

@@ -36,6 +36,7 @@ AI agents must never:
 - Duplicate business rules across layers.
 - Add undocumented dependencies.
 - Start behavioral modeling when ontology terms are unresolved.
+- Implement command/query handlers with direct exception throws or without the feature guard and companion validator described in `docs/governance/coding-standards.md`.
 
 ## Delivery Expectations
 AI-generated changes should:
