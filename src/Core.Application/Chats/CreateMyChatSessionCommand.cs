@@ -35,9 +35,8 @@ public class CreateMyChatSessionCommandHandler(
 
     public async Task<ChatSessionDto> Handle(CreateMyChatSessionCommand request, CancellationToken cancellationToken)
     {
-        ChatGuard.GuardAgainstEmptyMessage(request?.Message);
+        ChatGuard.GuardAgainstEmptyTitleAndMessage(request?.Title, request?.Message);
         ChatGuard.GuardAgainstEmptyUser(request?.UserContext);
-        var message = request!.Message!;
 
         var existingSession = await TryResolveExistingSessionAsync(request, cancellationToken);
         if (existingSession is not null)
@@ -62,7 +61,8 @@ public class CreateMyChatSessionCommandHandler(
             await _context.SaveChangesAsync(cancellationToken);
         }
 
-        var title = request.Title ?? message[..(message.Length >= 25 ? 25 : message.Length)];
+        var title = request.Title
+            ?? request.Message![..(request.Message.Length >= 25 ? 25 : request.Message.Length)];
 
         var chatSession = ChatSessionEntity.Create(
             ownerId: request.UserContext.OwnerId,
@@ -75,12 +75,15 @@ public class CreateMyChatSessionCommandHandler(
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        await _sender.Send(new CreateMyChatMessageCommand
+        if (!string.IsNullOrWhiteSpace(request.Message))
         {
-            ChatSessionId = chatSession.Id,
-            Message = message,
-            RoutingMode = ChatRoutingMode.Routed
-        }, cancellationToken);
+            await _sender.Send(new CreateMyChatMessageCommand
+            {
+                ChatSessionId = chatSession.Id,
+                Message = request.Message,
+                RoutingMode = ChatRoutingMode.Routed
+            }, cancellationToken);
+        }
 
         return ChatSessionDto.CreateFrom(chatSession);
     }

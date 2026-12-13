@@ -242,6 +242,24 @@ OpenAI__ChatModelId
 OpenAI__ApiKey
 ```
 
+### Inference capacity (all providers)
+AI chat inference uses provider-independent bounded concurrency and retries. Defaults can be overridden through the `InferenceCapacity` configuration section or matching environment variables:
+
+```
+InferenceCapacity__ChatMaxConcurrentRequests
+InferenceCapacity__ToolMaxConcurrentRequests
+InferenceCapacity__ToolReasoningMaxConcurrentRequests
+InferenceCapacity__MaxQueueWaitSeconds
+InferenceCapacity__MaxRetryAttempts
+InferenceCapacity__UseRetryAfterHeader
+InferenceCapacity__RetryBaseDelayMilliseconds
+InferenceCapacity__MaxRetryDelaySeconds
+```
+
+Concurrency is isolated by inference purpose and deployment. Queue timeouts and terminal provider throttling return HTTP 429 with `Retry-After` when a delay is known.
+
+The provider-neutral options, admission gate, retry middleware, `Retry-After` capture, and metrics are an extraction candidate for a single `Goodtocode.Agents.Inference` NuGet package. Product-specific exception/API/UI mapping should remain in each host until that package is independently versioned and published.
+
 ## Setup your SQL Server connection string
 ```
 dotnet user-secrets init

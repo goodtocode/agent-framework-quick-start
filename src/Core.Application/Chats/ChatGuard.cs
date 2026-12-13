@@ -13,6 +13,14 @@ public static class ChatGuard
             ]);
     }
 
+    public static void GuardAgainstEmptyTitleAndMessage(string? title, string? message)
+    {
+        if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(message))
+            throw new CustomValidationException([
+                new("Message", "A title or message is required")
+            ]);
+    }
+
     public static void GuardAgainstIdExists(DbSet<ChatMessageEntity> dbSet, Guid id)
     {
         if (dbSet.Any(x => x.Id == id))
