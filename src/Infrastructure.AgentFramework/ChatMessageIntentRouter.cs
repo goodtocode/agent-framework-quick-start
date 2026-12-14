@@ -111,7 +111,7 @@ public sealed class ChatMessageIntentRouter(
             {
                 throw new InvalidOperationException("Required-tool inference completed without a reply.");
             }
-            return await GuardReplyAsync(reply, chatHistory, governed.PromptContext.SystemInstruction, cancellationToken);
+            return GuardReply(reply);
         }
         finally
         {
@@ -120,45 +120,17 @@ public sealed class ChatMessageIntentRouter(
     }
 
     /// <summary>
-    /// Single exit validation for every model-generated reply. A reply containing future tense or an
-    /// announced intent is regenerated once with a corrective instruction; whatever still violates is
-    /// stripped, so such text never reaches the user.
+    /// Single exit validation for every model-generated reply. Violating sentences are removed
+    /// deterministically so a completed tool response does not require another model request.
     /// </summary>
-    private async Task<string> GuardReplyAsync(
-        string reply,
-        List<ChatMessage> chatHistory,
-        string governedInstruction,
-        CancellationToken cancellationToken)
+    private string GuardReply(string reply)
     {
         if (!FutureTenseGuard.ContainsFutureTense(reply))
         {
             return reply;
         }
 
-        _logger.LogWarning("Model reply contained future tense or an announced intent; regenerating once.");
-        try
-        {
-            var retryHistory = new List<ChatMessage>(chatHistory)
-            {
-                new(ChatRole.Assistant, reply),
-                new(ChatRole.System, TextOnlyInstructions),
-                new(ChatRole.System, ToolRoutingInstructions.NoFutureTensePreamble),
-                new(ChatRole.System, "The previous reply violated the rule above. Produce the final answer now, using only past or present tense and containing results rather than announcements.")
-            };
-            var retryInstruction = AgentInstruction.Create($"{governedInstruction}\n\n{TextOnlyInstructions}", InstructionScope.Session);
-            using var retryScope = _governanceScope.Begin(_rlsContext.TenantId, retryInstruction);
-            var retryResponse = await _chatAgent.RunAsync(retryHistory, cancellationToken: cancellationToken);
-            var retryReply = retryResponse.Messages.LastOrDefault()?.Contents.LastOrDefault()?.ToString();
-            if (!string.IsNullOrWhiteSpace(retryReply))
-            {
-                return FutureTenseGuard.Enforce(retryReply);
-            }
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            _logger.LogWarning(exception, "Regeneration after a future-tense reply failed; stripping the reply instead.");
-        }
-
+        _logger.LogWarning("Model reply contained future tense or an announced intent; enforcing the no-promise response locally.");
         return FutureTenseGuard.Enforce(reply);
     }
 
