@@ -39,6 +39,8 @@
 		<ProjectReference Include="..\Core.Application\Core.Application.csproj" />
 		<ProjectReference Include="..\Infrastructure.AgentFramework\Infrastructure.AgentFramework.csproj" />
 		<ProjectReference Include="..\Infrastructure.SqlServer\Infrastructure.SqlServer.csproj" />
+		<ProjectReference Include="..\Presentation.Api\Presentation.Api.csproj" />
+		<ProjectReference Include="..\Presentation.Web\Presentation.Web.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

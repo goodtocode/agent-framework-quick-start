@@ -44,7 +44,7 @@ public class ChatService(BackendApiClient client, IClaimsReader userInfo) : ApiS
         var idempotencyKey = Guid.NewGuid().ToString("N");
         var command = new CreateMyChatSessionCommand
         {
-            Message = firstMessage
+            Title = firstMessage[..(firstMessage.Length >= 25 ? 25 : firstMessage.Length)]
         };
 
         using var _ = _apiClient.UseIdempotencyKey(idempotencyKey);

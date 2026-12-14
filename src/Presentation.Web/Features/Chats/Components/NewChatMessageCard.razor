@@ -96,6 +96,8 @@
             {
                 var chatSession = await chatService.CreateSessionAsync(messageModel.NewMessage);
                 await OnSessionCreated.InvokeAsync(chatSession);
+                await chatService.SendMessageAsync(chatSession.Id, messageModel.NewMessage);
+                await OnMessageSubmitted.InvokeAsync();
             }
             else
             {

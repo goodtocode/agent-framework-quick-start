@@ -63,7 +63,7 @@ public class CreateChatSessionCommandStepDefinitions : TestBase
 
         var request = new CreateMyChatSessionCommand()
         {
-            Title = def,
+            Title = null,
             Message = _message
         };
 

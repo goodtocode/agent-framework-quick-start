@@ -5,6 +5,7 @@ using Goodtocode.AgentStart.Core.Application.Playbooks.Taxonomy;
 using Goodtocode.AgentStart.Infrastructure.AgentFramework.Embeddings;
 using Goodtocode.AgentStart.Infrastructure.AgentFramework.Execution;
 using Goodtocode.AgentStart.Infrastructure.AgentFramework.Governance;
+using Goodtocode.AgentStart.Infrastructure.AgentFramework.Inference;
 using Goodtocode.AgentStart.Infrastructure.AgentFramework.Intents;
 using Goodtocode.AgentStart.Infrastructure.AgentFramework.Journeys;
 using Goodtocode.AgentStart.Infrastructure.AgentFramework.Options;
@@ -74,6 +75,11 @@ public static class ConfigureServices
                 "AzureAIFoundry options are required when AgentProvider:Kind is AzureAIFoundry.")
             .ValidateOnStart();
 
+        services.AddOptions<InferenceCapacityOptions>()
+            .Bind(configuration.GetSection(InferenceCapacityOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddOptions<CopilotKnowledgeEnrichmentOptions>()
             .Bind(configuration.GetSection(CopilotKnowledgeEnrichmentOptions.SectionName))
             .ValidateDataAnnotations()
@@ -86,6 +92,8 @@ public static class ConfigureServices
             .ValidateDataAnnotations()
             .ValidateOnStart();
         services.AddSingleton<IAgentInstructionsComposer, AgentInstructionsComposer>();
+        services.AddSingleton<InferenceRetryAfterAccessor>();
+        services.AddSingleton<IInferenceCapacityManager, InferenceCapacityManager>();
 
         services.AddOptions<GovernedIntentOptions>()
             .Bind(configuration.GetSection(GovernedIntentOptions.SectionName))
@@ -146,7 +154,7 @@ public static class ConfigureServices
 
                     var client = new OpenAIClient(
                         new System.ClientModel.ApiKeyCredential(options.ApiKey),
-                        CreateClientOptions(options.Endpoint));
+                        CreateClientOptions(provider, options.Endpoint));
                     return client.GetChatClient(SelectModel(purpose, options.ChatCompletionModelId, options.ToolCompletionModelId, options.ToolReasoningModelId));
                 }
 
@@ -162,7 +170,7 @@ public static class ConfigureServices
 
                     var client = new OpenAIClient(
                         new System.ClientModel.ApiKeyCredential(options.ApiKey),
-                        CreateClientOptions(normalizedEndpoint));
+                        CreateClientOptions(provider, normalizedEndpoint));
                     return client.GetChatClient(SelectModel(purpose, options.ChatDeploymentName, options.ToolDeploymentName, options.ToolReasoningDeploymentName));
                 }
 
@@ -176,7 +184,7 @@ public static class ConfigureServices
 
                     var client = new OpenAIClient(
                         new System.ClientModel.ApiKeyCredential(string.IsNullOrWhiteSpace(options.ApiKey) ? "ollama" : options.ApiKey),
-                        CreateClientOptions(options.Endpoint));
+                        CreateClientOptions(provider, options.Endpoint));
                     return client.GetChatClient(SelectModel(purpose, options.ChatCompletionModelId, options.ToolCompletionModelId, options.ToolReasoningModelId));
                 }
 
@@ -190,7 +198,7 @@ public static class ConfigureServices
 
                     var client = new OpenAIClient(
                         new System.ClientModel.ApiKeyCredential(options.ApiKey),
-                        CreateClientOptions(options.Endpoint));
+                        CreateClientOptions(provider, options.Endpoint));
                     return client.GetChatClient(SelectModel(purpose, options.ChatCompletionModelId, options.ToolCompletionModelId, options.ToolReasoningModelId));
                 }
 
@@ -199,14 +207,31 @@ public static class ConfigureServices
                     providerOptions.Kind,
                     SelectModel(purpose, openAIOptions.ChatCompletionModelId, openAIOptions.ToolCompletionModelId, openAIOptions.ToolReasoningModelId));
 
-                return new ChatClient(SelectModel(purpose, openAIOptions.ChatCompletionModelId, openAIOptions.ToolCompletionModelId, openAIOptions.ToolReasoningModelId), openAIOptions.ApiKey);
+                return new OpenAIClient(
+                    new System.ClientModel.ApiKeyCredential(openAIOptions.ApiKey),
+                    CreateClientOptions(provider))
+                    .GetChatClient(SelectModel(
+                        purpose,
+                        openAIOptions.ChatCompletionModelId,
+                        openAIOptions.ToolCompletionModelId,
+                        openAIOptions.ToolReasoningModelId));
             });
+
+            services.AddKeyedSingleton<IChatClient>(purpose, (provider, _) =>
+                provider.GetRequiredKeyedService<ChatClient>(purpose).AsIChatClient()
+                    .AsBuilder()
+                    .UseGovernedIntent(CreateGovernedOptions(provider))
+                    .Use((inner, services) => new InferenceCapacityChatClient(
+                        inner,
+                        services.GetRequiredService<IInferenceCapacityManager>(),
+                        purpose,
+                        SelectDeployment(provider, purpose)))
+                    .Build(provider));
 
             services.AddKeyedSingleton<AIAgent>(purpose, (provider, _) =>
             {
-                var chatClient = provider.GetRequiredKeyedService<ChatClient>(purpose);
+                var chatClient = provider.GetRequiredKeyedService<IChatClient>(purpose);
                 var loggerFactory = provider.GetRequiredService<ILoggerFactory>();
-                var governedOptions = provider.GetRequiredService<IOptions<GovernedIntentOptions>>().Value;
                 var searchOptions = provider.GetRequiredService<IOptions<SearchProviderOptions>>().Value;
                 var tools = new List<AITool>();
                 if (purpose == InferencePurpose.Tool)
@@ -233,23 +258,26 @@ public static class ConfigureServices
 
                 return chatClient.AsAIAgent(
                     options: agentOptions,
-                    clientFactory: inner => new ChatClientBuilder(inner)
-                        .UseGovernedIntent(new GovernedChatClientOptions
-                        {
-                            IntentRequired = governedOptions.IntentRequired,
-                            PreambleMode = governedOptions.PreambleMode
-                        })
-                        .Build(provider),
                     loggerFactory: loggerFactory,
                     services: provider
                 );
             });
         }
 
-        services.AddSingleton(provider => provider.GetRequiredKeyedService<ChatClient>(InferencePurpose.Chat));
+        services.AddSingleton(provider => provider.GetRequiredKeyedService<IChatClient>(InferencePurpose.ToolReasoning));
         services.AddSingleton(provider => provider.GetRequiredKeyedService<AIAgent>(InferencePurpose.Tool));
 
         return services;
+    }
+
+    private static GovernedChatClientOptions CreateGovernedOptions(IServiceProvider provider)
+    {
+        var options = provider.GetRequiredService<IOptions<GovernedIntentOptions>>().Value;
+        return new GovernedChatClientOptions
+        {
+            IntentRequired = options.IntentRequired,
+            PreambleMode = options.PreambleMode
+        };
     }
 
     private static string SelectModel(InferencePurpose purpose, string chat, string tool, string reasoning)
@@ -301,11 +329,58 @@ public static class ConfigureServices
     // Chat completions that fall through to the LLM commonly take 10+ seconds; keep this below Presentation.Web's BackendApi:TimeoutSeconds so the API fails cleanly first.
     private static readonly TimeSpan ModelRequestTimeout = TimeSpan.FromSeconds(150);
 
-    private static OpenAIClientOptions CreateClientOptions(string endpoint) => new()
+    private static OpenAIClientOptions CreateClientOptions(
+        IServiceProvider provider,
+        string? endpoint = null)
     {
-        Endpoint = new Uri(endpoint),
-        NetworkTimeout = ModelRequestTimeout
-    };
+        var options = new OpenAIClientOptions
+        {
+            NetworkTimeout = ModelRequestTimeout,
+            RetryPolicy = new System.ClientModel.Primitives.ClientRetryPolicy(0)
+        };
+
+        if (!string.IsNullOrWhiteSpace(endpoint))
+        {
+            options.Endpoint = new Uri(endpoint);
+        }
+
+        options.AddPolicy(
+            new InferenceRetryAfterPipelinePolicy(
+                provider.GetRequiredService<InferenceRetryAfterAccessor>()),
+            System.ClientModel.Primitives.PipelinePosition.PerCall);
+        return options;
+    }
+
+    private static string SelectDeployment(IServiceProvider provider, InferencePurpose purpose)
+    {
+        var providerOptions = provider.GetRequiredService<IOptions<AgentProviderOptions>>().Value;
+        if (providerOptions.Kind.Equals("GitHubCopilotSDK", StringComparison.OrdinalIgnoreCase))
+        {
+            var options = provider.GetRequiredService<IOptions<GitHubCopilotSdkOptions>>().Value;
+            return SelectModel(purpose, options.ChatCompletionModelId, options.ToolCompletionModelId, options.ToolReasoningModelId);
+        }
+
+        if (providerOptions.Kind.Equals("AzureOpenAI", StringComparison.OrdinalIgnoreCase))
+        {
+            var options = provider.GetRequiredService<IOptions<AzureOpenAIOptions>>().Value;
+            return SelectModel(purpose, options.ChatDeploymentName, options.ToolDeploymentName, options.ToolReasoningDeploymentName);
+        }
+
+        if (providerOptions.Kind.Equals("Ollama", StringComparison.OrdinalIgnoreCase))
+        {
+            var options = provider.GetRequiredService<IOptions<OllamaOptions>>().Value;
+            return SelectModel(purpose, options.ChatCompletionModelId, options.ToolCompletionModelId, options.ToolReasoningModelId);
+        }
+
+        if (providerOptions.Kind.Equals("AzureAIFoundry", StringComparison.OrdinalIgnoreCase))
+        {
+            var options = provider.GetRequiredService<IOptions<AzureAIFoundryOptions>>().Value;
+            return SelectModel(purpose, options.ChatCompletionModelId, options.ToolCompletionModelId, options.ToolReasoningModelId);
+        }
+
+        var openAiOptions = provider.GetRequiredService<IOptions<OpenAIOptions>>().Value;
+        return SelectModel(purpose, openAiOptions.ChatCompletionModelId, openAiOptions.ToolCompletionModelId, openAiOptions.ToolReasoningModelId);
+    }
 
     private static bool IsSelectedProvider(AgentProviderOptions options, string providerKind)
         => options.Kind.Equals(providerKind, StringComparison.OrdinalIgnoreCase);

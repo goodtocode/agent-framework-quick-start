@@ -1,5 +1,6 @@
 using Azure.Monitor.OpenTelemetry.AspNetCore;
 using Azure.Monitor.OpenTelemetry.Exporter;
+using Goodtocode.AgentStart.Infrastructure.AgentFramework.Inference;
 using Goodtocode.AgentStart.Presentation.Api.Options;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
@@ -34,7 +35,8 @@ public static class ConfigureServicesTelemetry
                 .AddHttpClientInstrumentation())
             .WithMetrics(metrics => metrics
                 .AddAspNetCoreInstrumentation()
-                .AddHttpClientInstrumentation());
+                .AddHttpClientInstrumentation()
+                .AddMeter(InferenceCapacityManager.MeterName));
 
         if (settings.IsEnabled)
         {
