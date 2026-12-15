@@ -5,6 +5,7 @@ public class CreateMyChatSessionCommandValidator : SecuredValidator<CreateMyChat
     public CreateMyChatSessionCommandValidator()
     {
         RuleFor(x => x.Message)
-            .NotEmpty("Message is required");
+            .NotEmpty("A title or message is required")
+            .When(x => string.IsNullOrWhiteSpace(x.Title));
     }
 }

@@ -27,7 +27,7 @@
 
 	<ItemGroup>
 		<PackageReference Include="Goodtocode.Assertion" Version="1.2.20" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
 		<PackageReference Include="MSTest" Version="4.5.3" />
 		<PackageReference Include="MSTest.TestAdapter" Version="4.5.3" />
 		<PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
@@ -39,6 +39,8 @@
 		<ProjectReference Include="..\Core.Application\Core.Application.csproj" />
 		<ProjectReference Include="..\Infrastructure.AgentFramework\Infrastructure.AgentFramework.csproj" />
 		<ProjectReference Include="..\Infrastructure.SqlServer\Infrastructure.SqlServer.csproj" />
+		<ProjectReference Include="..\Presentation.Api\Presentation.Api.csproj" />
+		<ProjectReference Include="..\Presentation.Web\Presentation.Web.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
