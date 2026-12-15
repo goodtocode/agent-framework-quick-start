@@ -86,20 +86,17 @@ public sealed class ChatMessageRouterTests : TestBase
     }
 
     [TestMethod]
-    public async Task ResolveReplyAsyncAnnouncedWebSearchIsRegeneratedWithoutFutureTense()
+    public async Task ResolveReplyAsyncAnnouncedWebSearchIsEnforcedWithoutAdditionalInference()
     {
         agent.QueuedResponseTexts.Enqueue("I will perform a web search to find the latest information on .NET.");
-        chatAgent.QueuedResponseTexts.Enqueue("Web search is not available.");
         var router = ServiceProvider.GetRequiredService<IChatMessageRouter>();
 
         var reply = await router.ResolveReplyAsync(Guid.NewGuid(), "Tell me about the latest information on .NET", CancellationToken.None);
 
-        Assert.AreEqual("Web search is not available.", reply);
+        Assert.AreEqual(FutureTenseGuard.FallbackReply, reply);
         Assert.IsFalse(FutureTenseGuard.ContainsFutureTense(reply), $"Future tense reached the user: {reply}");
         Assert.AreEqual(1, agent.RunCount);
-        Assert.AreEqual(1, chatAgent.RunCount);
-        Assert.IsTrue(chatAgent.LastMessages.Any(message => message.Role == ChatRole.Assistant
-            && message.Text == "I will perform a web search to find the latest information on .NET."));
+        Assert.AreEqual(0, chatAgent.RunCount);
     }
 
     [TestMethod]
@@ -113,6 +110,8 @@ public sealed class ChatMessageRouterTests : TestBase
 
         Assert.AreEqual(FutureTenseGuard.FallbackReply, reply);
         Assert.IsFalse(FutureTenseGuard.ContainsFutureTense(reply), $"Future tense reached the user: {reply}");
+        Assert.AreEqual(1, agent.RunCount);
+        Assert.AreEqual(0, chatAgent.RunCount);
     }
 
     [TestMethod]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.ClientModel;
 
 namespace Goodtocode.AgentStart.Presentation.Api.Common.Exceptions;
@@ -19,6 +20,12 @@ public sealed class ApiExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
+        if (exception is CustomTooManyRequestsException { RetryAfter: not null } capacityException)
+        {
+            var seconds = Math.Max(1, (int)Math.Ceiling(capacityException.RetryAfter.Value.TotalSeconds));
+            httpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+        }
+
         IResult result = exception switch
         {
             CustomValidationException validationException =>
@@ -28,8 +35,10 @@ public sealed class ApiExceptionHandler : IExceptionHandler
             UnauthorizedAccessException => (IResult)BuildUnauthorizedResult(),
             CustomForbiddenAccessException => (IResult)BuildForbiddenResult(),
             CustomConflictException conflictException => (IResult)BuildConflictResult(conflictException.Message),
-            ClientResultException { Status: 429 } rateLimitException =>
-                (IResult)BuildTooManyRequestsResult(rateLimitException.Message),
+            CustomTooManyRequestsException tooManyRequestsException =>
+                (IResult)BuildTooManyRequestsResult(tooManyRequestsException),
+            ClientResultException { Status: StatusCodes.Status429TooManyRequests } =>
+                (IResult)BuildTooManyRequestsResult(),
             _ => (IResult)BuildUnknownResult()
         };
 
@@ -96,15 +105,19 @@ public sealed class ApiExceptionHandler : IExceptionHandler
         return TypedResults.Json(details, statusCode: StatusCodes.Status409Conflict);
     }
 
-    private static JsonHttpResult<ProblemDetails> BuildTooManyRequestsResult(string detail)
+    private static JsonHttpResult<ProblemDetails> BuildTooManyRequestsResult(
+        CustomTooManyRequestsException? exception = null)
     {
         var details = new ProblemDetails
         {
             Status = StatusCodes.Status429TooManyRequests,
             Title = "Too Many Requests",
-            Detail = detail,
+            Detail = "AI inference capacity is temporarily exhausted. Please retry shortly.",
             Type = "https://tools.ietf.org/html/rfc6585#section-4"
         };
+        details.Extensions["code"] = string.IsNullOrWhiteSpace(exception?.Code)
+            ? CustomTooManyRequestsException.InferenceCapacityExhaustedCode
+            : exception.Code;
 
         return TypedResults.Json(details, statusCode: StatusCodes.Status429TooManyRequests);
     }
