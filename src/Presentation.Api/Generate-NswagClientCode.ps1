@@ -16,7 +16,7 @@ param (
     [string]$ClientPathFile = '../Presentation.Web/Infrastructure/Clients/BackendApiClient.g.cs',
     [string]$ClientNamespace = 'Goodtocode.AgentStart.Api.Clients',
     [string]$Configuration = 'Debug',
-    [string]$TargetFramework = 'net10.0',
+    [string]$TargetFramework = 'net11.0',
     [switch]$SkipBuildRestore
 )
 ####################################################################################

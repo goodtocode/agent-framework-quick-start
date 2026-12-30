@@ -71,7 +71,7 @@ jobs:
     environment: development
     strategy:
       matrix:
-        DOTNET_VERSION: ["10.x"]
+        DOTNET_VERSION: ["11.x"]
     env:
       SCRIPTS_PATH: "./.github/scripts"
       SRC_PATH: "./src"
@@ -270,7 +270,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       RUNTIME_ENV: ${{ matrix.runtime }}
-      DOTNET_VERSION: "10.x"
+      DOTNET_VERSION: "11.x"
       SRC_PATH: "./src"
       E2E_PATH: "Tests.Endtoend"
       E2E_PROJECT: "Tests.Endtoend.csproj"

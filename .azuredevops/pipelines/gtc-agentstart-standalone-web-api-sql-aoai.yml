@@ -136,10 +136,10 @@ stages:
           - checkout: self
 
           - task: UseDotNet@2
-            displayName: Use .NET SDK 10.x
+            displayName: Use .NET SDK 11.x
             inputs:
               packageType: sdk
-              version: 10.x
+              version: 11.x
               includePreviewVersions: true
 
           - task: PowerShell@2

@@ -4,7 +4,7 @@
 		<RootNamespace>Goodtocode.AgentStart.Core.Application</RootNamespace>
 		<AssemblyName>Goodtocode.AgentStart.Core.Application</AssemblyName>
 		<Version>1.0.0</Version>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<IsPackable>false</IsPackable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>		
@@ -25,8 +25,7 @@
 		<PackageReference Include="Goodtocode.Mediator" Version="1.1.26" />
 		<PackageReference Include="Goodtocode.Validation" Version="1.1.38" />
 		<PackageReference Include="Microsoft.Agents.AI.Abstractions" Version="1.29.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
-		<PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.1" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
 		<PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="11.0.1" />
 	</ItemGroup>

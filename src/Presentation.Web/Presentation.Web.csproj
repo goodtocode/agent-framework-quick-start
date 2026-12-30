@@ -4,7 +4,7 @@
 		<RootNamespace>Goodtocode.AgentStart.Presentation.Web</RootNamespace>
 		<AssemblyName>Goodtocode.AgentStart.Presentation.Web</AssemblyName>
 		<Version>1.0.0</Version>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<UserSecretsId>7648e281-79e9-4021-a119-a68a91e3356a</UserSecretsId>
@@ -24,7 +24,7 @@
 		<PackageReference Include="Goodtocode.SecuredHttpClient" Version="1.1.11" />
 		<PackageReference Include="Microsoft.ApplicationInsights.AspNetCore" Version="3.2.0" />
 		<PackageReference Include="Markdig" Version="1.8.0" />
-		<PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.16" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
 		<PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
 		<PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.1.0" />		
 		<PackageReference Include="Microsoft.FluentUI.AspNetCore.Components.Emoji" Version="5.1.0" />		
@@ -32,5 +32,8 @@
 		<PackageReference Include="Microsoft.Identity.Web" Version="4.19.0" />
 		<PackageReference Include="Microsoft.Identity.Web.DownstreamApi" Version="4.19.0" />
 		<PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+	</ItemGroup>
+	<ItemGroup Label="Security dependency floor">
+		<PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
 	</ItemGroup>
 </Project>
