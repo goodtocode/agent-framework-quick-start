@@ -34,7 +34,7 @@ parameters:
     default: ""
   - name: dotnetVersion
     type: string 
-    default: "10.x"
+    default: "11.x"
   - name: continueOnFail
     type: boolean
     default: false

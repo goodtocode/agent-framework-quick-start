@@ -75,7 +75,7 @@
             return;
         }
 
-        if (editContext is null || !editContext.Validate())
+        if (editContext is null || !await editContext.ValidateAsync())
         {
             return;
         }

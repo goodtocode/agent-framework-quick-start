@@ -14,4 +14,4 @@ variables:
   - name:  nugetConfig
     value: '.nuget/NuGet.config'
   - name:  dotnetVersion
-    value: '10.x'
+    value: '11.x'

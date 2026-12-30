@@ -1,4 +1,11 @@
-# Agent Framework C# Quick-Start
+﻿# Agent Framework C# Quick-Start
+
+## .NET support policy
+
+- The application is developed, tested, and deployed on the current .NET release. Today that is `.NET 11`.
+- LTS-only application deployments are supported on the current LTS and previous LTS only when the current release is not the preferred runtime.
+- Libraries consumed by this application may provide current plus previous-LTS compatibility assets, but the application itself targets one primary runtime and is not multi-targeted.
+- Runtime, SDK, CI, EF tools, Azure App Service, and Microsoft package versions must remain on the same major release line as the application target.
 **Governed chat: Agentic Intent.** Every session gets a governed Instruction and every message a Preamble from a versioned policy. See [docs/governance/agentic-intent-adoption.md](docs/governance/agentic-intent-adoption.md) to replace the sample policy or add jurisdiction rules.
 
 **Azure Bicep Infrastucture as Standalone Landing Zone**

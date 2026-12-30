@@ -40,7 +40,7 @@ param planId string
 ])
 param kind string = 'app'
 
-@description('The .NET stack version for the Windows Web App. Use v4.8 for .NET Framework, or v6.0/v7.0/v8.0/v9.0/v10.0 for modern .NET. Default is v10.0.')
+@description('The .NET stack version for the Windows Web App. Use v4.8 for .NET Framework, or v6.0/v7.0/v8.0/v9.0/v10.0/v11.0 for modern .NET. Default is v11.0.')
 @allowed([
   'v4.8'
   'v6.0'
@@ -48,8 +48,9 @@ param kind string = 'app'
   'v8.0'
   'v9.0'
   'v10.0'
+  'v11.0'
 ])
-param dotnetVersion string = 'v10.0'
+param dotnetVersion string = 'v11.0'
 
 @description('Enable Always On for the App Service')
 param alwaysOn bool = false
