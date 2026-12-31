@@ -463,7 +463,6 @@ $secrets = @{
 	EEID_INSTANCE        = "<eeid-instance-url>"
 	EEID_TENANT_ID       = "<eeid-tenant-id>"
 	WEB_CLIENT_ID        = "<web-app-client-id>"
-	WEB_CLIENT_SECRET    = "<web-app-client-secret>"
 }
 
 $secrets.GetEnumerator() | ForEach-Object {
@@ -475,6 +474,11 @@ $secrets.GetEnumerator() | ForEach-Object {
 		-SecretValue $_.Value
 }
 ```
+
+Hosted Web does not receive `WEB_CLIENT_SECRET`. Cloud Complete federates the App
+Service managed identity with the hosted Web registration, and the application enables
+`EntraExternalId:UseManagedIdentityCredential`. Local development retains its separate
+approved client credential in .NET user-secrets.
 
 If you are using a hub-and-spoke topology, also set:
 

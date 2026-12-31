@@ -31,10 +31,14 @@ public sealed class EntraExternalIdWebOptions
     public string ClientId { get; set; } = string.Empty;
 
     /// <summary>
-    /// Confidential client secret used to redeem authorization codes and acquire downstream tokens.
+    /// Confidential client secret used by local development when managed identity is unavailable.
     /// </summary>
-    [Required(ErrorMessage = "Missing required configuration value 'EntraExternalId:ClientSecret'.")]
     public string ClientSecret { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Uses the hosting managed identity as the confidential-client credential.
+    /// </summary>
+    public bool UseManagedIdentityCredential { get; set; }
 
     /// <summary>
     /// Indicates whether authority metadata should be validated.

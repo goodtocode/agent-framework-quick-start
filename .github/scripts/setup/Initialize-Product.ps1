@@ -133,6 +133,10 @@ function Invoke-SetupRegistrations {
         $kind = if ($project -eq $webProject) { 'Web' } else { 'E2E' }
         $changed = $clientId -ne $old['EntraExternalId:ClientId'] -or
             ($old['EntraExternalId:TenantId'] -and $current['EntraExternalId:TenantId'] -ne $old['EntraExternalId:TenantId'])
+        if ($Mode -ne 'Local') {
+            if ($changed) { Save-SetupValue "${kind}CredentialsChanged" 'true' }
+            continue
+        }
         $stale = $changed -and $current['EntraExternalId:ClientSecret'] -and
             $current['EntraExternalId:ClientSecret'] -ceq $old['EntraExternalId:ClientSecret']
         $repairKey = "${kind}RepairClientId"
@@ -208,7 +212,7 @@ $registrationArguments = @{
     WebProjectPath = $webProject
     WebRedirectUri = "$webUrl/signin-oidc"
     WebLogoutUri = "$webUrl/signout-callback-oidc"
-    GenerateSecrets = $true
+    GenerateSecrets = $Mode -eq 'Local'
     AutoConsent = $true
     RotateSecrets = $RotateSecrets
 }
@@ -225,11 +229,15 @@ try {
         Invoke-SetupRegistrations
         $apiValues = Get-DotnetUserSecrets $apiProject
         $webValues = Get-DotnetUserSecrets $webProject
-        Save-Settings $webProject @{ 'EntraExternalId:ClientSecret' = (Read-PrivateSetting 'Web client secret (only if missing or for a different registration)' $webValues 'EntraExternalId:ClientSecret') }
+        if ($Mode -eq 'Local') {
+            Save-Settings $webProject @{ 'EntraExternalId:ClientSecret' = (Read-PrivateSetting 'Web client secret (only if missing or for a different registration)' $webValues 'EntraExternalId:ClientSecret') }
+        }
         Save-Settings $webProject @{ 'BackendApi:BaseUrl' = $apiUrl }
         if ($e2eProject) {
             $e2eValues = Get-DotnetUserSecrets $e2eProject
-            Save-Settings $e2eProject @{ 'EntraExternalId:ClientSecret' = (Read-PrivateSetting 'E2E client secret (only if missing or for a different registration)' $e2eValues 'EntraExternalId:ClientSecret'); 'BackendApi:BaseUrl' = $apiUrl; 'EntraExternalId:ValidateAuthority' = 'true' }
+            $e2eSettings = @{ 'BackendApi:BaseUrl' = $apiUrl; 'EntraExternalId:ValidateAuthority' = 'true' }
+            if ($Mode -eq 'Local') { $e2eSettings['EntraExternalId:ClientSecret'] = Read-PrivateSetting 'E2E client secret (only if missing or for a different registration)' $e2eValues 'EntraExternalId:ClientSecret' }
+            Save-Settings $e2eProject $e2eSettings
         }
         $AzureOpenAIEndpoint = Read-Setting 'AzureOpenAIEndpoint' $AzureOpenAIEndpoint $apiValues['AzureOpenAI:Endpoint']
         Save-Settings $apiProject @{ 'AzureOpenAI:Endpoint' = $AzureOpenAIEndpoint; 'AzureOpenAI:ApiKey' = (Read-PrivateSetting 'Azure OpenAI API key' $apiValues 'AzureOpenAI:ApiKey') }
@@ -295,19 +303,21 @@ try {
         & "$RepositoryRoot/.github/scripts/repo/Set-GithubDeploymentEnvironments.ps1" -Owner $GitHubOwner -Repo $GitHubRepository
         $federation = @(& "$RepositoryRoot/.github/scripts/cd/New-Github-Azure-Federation.ps1" -TenantId $WorkloadTenantId -SubscriptionId $SubscriptionId -PrincipalName $GitHubPrincipalName -Organization $GitHubOwner -Repository $GitHubRepository -Environment $Environment -PassThru) | Where-Object { $_ -and $_.PSObject.Properties['ClientId'] } | Select-Object -Last 1
         if (-not $federation) { throw 'Federation setup did not return its structured client ID.' }
+        Save-SetupValue 'GitHubDeploymentClientId' $federation.ClientId
+        if ($federation.PSObject.Properties['ServicePrincipalId'] -and $federation.ServicePrincipalId) { Save-SetupValue 'GitHubDeploymentServicePrincipalObjectId' $federation.ServicePrincipalId }
         $existingSecrets = @(Get-GitHubSecretNames $repository $Environment)
         $apiValues = Get-DotnetUserSecrets $apiProject
         $webValues = Get-DotnetUserSecrets $webProject
         $secrets = @{
             AZURE_CLIENT_ID = $federation.ClientId; AZURE_TENANT_ID = $WorkloadTenantId; AZURE_SUBSCRIPTION_ID = $SubscriptionId
             EEID_INSTANCE = $SignInInstanceUrl; EEID_TENANT_ID = $SignInTenantId
-            API_CLIENT_ID = $apiValues['EntraExternalId:ClientId']; WEB_CLIENT_ID = $webValues['EntraExternalId:ClientId']; WEB_CLIENT_SECRET = $webValues['EntraExternalId:ClientSecret']
+            API_CLIENT_ID = $apiValues['EntraExternalId:ClientId']; WEB_CLIENT_ID = $webValues['EntraExternalId:ClientId']
             AZURE_OPENAI_ENDPOINT = $apiValues['AzureOpenAI:Endpoint']; AZURE_OPENAI_APIKEY = $apiValues['AzureOpenAI:ApiKey']
             SQL_SERVER_AUTHENTICATION = $SqlAuthentication
         }
         if ($e2eProject) {
             $e2eValues = Get-DotnetUserSecrets $e2eProject
-            $secrets.E2E_CLIENT_ID = $e2eValues['EntraExternalId:ClientId']; $secrets.E2E_CLIENT_SECRET = $e2eValues['EntraExternalId:ClientSecret']
+            $secrets.E2E_CLIENT_ID = $e2eValues['EntraExternalId:ClientId']
         }
         if ($SqlAuthentication -eq 'SqlAuth') {
             foreach ($name in @('SQL_ADMIN_USER', 'SQL_MIGRATION_USER')) {
@@ -328,9 +338,10 @@ try {
             }
         }
         $changed = @()
-        if ($setupState['WebCredentialsChanged'] -eq 'true') { $changed += @('WEB_CLIENT_ID', 'WEB_CLIENT_SECRET') }
-        if ($setupState['E2ECredentialsChanged'] -eq 'true') { $changed += @('E2E_CLIENT_ID', 'E2E_CLIENT_SECRET') }
+        if ($setupState['WebCredentialsChanged'] -eq 'true') { $changed += 'WEB_CLIENT_ID' }
+        if ($setupState['E2ECredentialsChanged'] -eq 'true') { $changed += 'E2E_CLIENT_ID' }
         if ($setupState['ApiRegistrationChanged'] -eq 'true') { $changed += 'API_CLIENT_ID' }
+        $changed += 'AZURE_CLIENT_ID'
         if ($setupState['SignInConfigurationChanged'] -eq 'true') { $changed += @('EEID_INSTANCE', 'EEID_TENANT_ID') }
         if ($SqlAdministratorGroupObjectId) { $changed += 'SQL_ENTRA_ADMIN_GROUP_OBJECT_ID' }
         if ($PSBoundParameters.ContainsKey('SqlAuthentication')) { $changed += 'SQL_SERVER_AUTHENTICATION' }
@@ -360,22 +371,16 @@ try {
     $registrationArguments.GenerateSecrets = $false
     $registrationArguments.RotateSecrets = $false
     Invoke-SetupRegistrations
-    foreach ($project in @($webProject, $e2eProject) | Where-Object { $_ }) {
-        $values = Get-DotnetUserSecrets $project
-        Save-Settings $project @{ 'EntraExternalId:ClientSecret' = (Read-PrivateSetting 'Client secret (only if missing or for a different registration)' $values 'EntraExternalId:ClientSecret') }
-    }
     Save-Settings $webProject @{ 'BackendApi:BaseUrl' = $apiUrl }
     if ($e2eProject) { Save-Settings $e2eProject @{ 'BackendApi:BaseUrl' = $apiUrl } }
     $changedSecrets = @{}
     if ($setupState['WebCredentialsChanged'] -eq 'true') {
         $webValues = Get-DotnetUserSecrets $webProject
         $changedSecrets.WEB_CLIENT_ID = $webValues['EntraExternalId:ClientId']
-        $changedSecrets.WEB_CLIENT_SECRET = $webValues['EntraExternalId:ClientSecret']
     }
     if ($e2eProject -and $setupState['E2ECredentialsChanged'] -eq 'true') {
         $e2eValues = Get-DotnetUserSecrets $e2eProject
         $changedSecrets.E2E_CLIENT_ID = $e2eValues['EntraExternalId:ClientId']
-        $changedSecrets.E2E_CLIENT_SECRET = $e2eValues['EntraExternalId:ClientSecret']
     }
     if ($setupState['ApiRegistrationChanged'] -eq 'true') {
         $apiValues = Get-DotnetUserSecrets $apiProject
@@ -388,6 +393,14 @@ try {
     if ($changedSecrets.Count -gt 0) {
         Publish-SetupSecrets $changedSecrets @() @($changedSecrets.Keys)
     }
+    if ($targets.webAppName) {
+        $federationScript = "$RepositoryRoot/.azure/scripts/entra/Set-EntraAppManagedIdentityFederation.ps1"
+        if (-not (Test-Path -LiteralPath $federationScript)) { throw 'Required App Service managed-identity federation helper is missing.' }
+        $webValues = Get-DotnetUserSecrets $webProject
+        $webClientId = [string]$webValues['EntraExternalId:ClientId']
+        if (-not $webClientId -or -not $targets.webPrincipalId) { throw 'Hosted Web managed-identity federation requires the Web client ID and App Service principal ID.' }
+        & $federationScript -ApplicationClientId $webClientId -ManagedIdentityPrincipalId $targets.webPrincipalId -TenantId $WorkloadTenantId
+    }
     if ($targets.sqlServerKind -eq 'EntraOnly') {
         $apiValues = Get-DotnetUserSecrets $apiProject
         $appsJson = az ad app list --display-name $GitHubPrincipalName --output json
@@ -395,8 +408,12 @@ try {
         $apps = @($appsJson | ConvertFrom-Json | Where-Object { $_.displayName -eq $GitHubPrincipalName })
         if ($apps.Count -ne 1) { throw 'Exactly one matching deployment application is required. Run Prepare with the same GitHub principal name.' }
         $migrationClientId = $apps[0].appId
+        $expectedMigrationClientId = [string]$setupState['GitHubDeploymentClientId']
+        if ($expectedMigrationClientId -and -not $migrationClientId.Equals($expectedMigrationClientId, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'The deployment application changed after Prepare. Rerun Cloud Prepare before provisioning Azure SQL access.'
+        }
         if (-not (Get-Module -ListAvailable SqlServer | Where-Object { $_.Version -ge [version]'22.0' })) { Install-Module SqlServer -MinimumVersion 22.0 -Scope CurrentUser -Force }
-        Write-Host 'Provisioning Entra SQL access with the signed-in workload identity. That identity must be in the configured SQL administrator group.'
+        Write-Host 'Provisioning Entra SQL access with the signed-in workload identity. Azure SQL receives the deployment application/client ID, not its service-principal object ID.'
         & "$RepositoryRoot/.azure/scripts/sql/Set-AzureSqlManagedIdentityUsers.ps1" -ServerHost $targets.sqlServerHost -DatabaseName $targets.sqlDatabaseName -RuntimeName $targets.apiAppName -RuntimeClientId $targets.apiManagedIdentityClientId -MigrationName "github-$product-$short-$Instance" -MigrationClientId $migrationClientId
     }
     Complete-SetupSession

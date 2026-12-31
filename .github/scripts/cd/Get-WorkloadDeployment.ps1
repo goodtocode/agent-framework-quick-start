@@ -53,7 +53,7 @@ if ($state -ne 'Succeeded') {
 }
 $outputs = $deployment.outputs
 $targets = [ordered]@{ ResourceGroupName = $ResourceGroupName }
-foreach ($field in @('apiAppName', 'webAppName', 'apiEndpoint', 'webEndpoint', 'applicationInsightsResourceId', 'sqlServerHost', 'sqlDatabaseName', 'sqlServerKind', 'apiPrincipalId', 'apiManagedIdentityClientId')) {
+foreach ($field in @('apiAppName', 'webAppName', 'apiEndpoint', 'webEndpoint', 'applicationInsightsResourceId', 'sqlServerHost', 'sqlDatabaseName', 'sqlServerKind', 'apiPrincipalId', 'apiManagedIdentityClientId', 'webPrincipalId')) {
     $property = $outputs.PSObject.Properties[$field]
     if ($null -eq $property -or $property.Value.type -ne 'String' -or $property.Value.value -isnot [string]) {
         throw "Deployment '$DeploymentName' in resource group '$ResourceGroupName' output '$field' is missing or is not a string. Update the workload contract before app CD."

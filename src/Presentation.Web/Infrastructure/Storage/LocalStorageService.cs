@@ -22,7 +22,13 @@ public class LocalStorageService(IJSRuntime jsRuntime) : ILocalStorageService
 
     public async Task SetItemAsync(string key, string value)
     {
-        await _jsRuntime.InvokeVoidAsync(LocalStorageFunctions.SetItem, key, value);
+        try
+        {
+            await _jsRuntime.InvokeVoidAsync(LocalStorageFunctions.SetItem, key, value);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     public async Task<string> GetItemAsync(string key)

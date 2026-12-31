@@ -107,7 +107,8 @@ From the same clone and PC:
 ```
 
 Answer the workload tenant, subscription, GitHub owner/repository and SQL administrator
-group prompts. Prepare reconciles the template's confidential-client registrations,
+group prompts. Prepare reconciles the template's application registrations without
+requesting tenant-policy-blocked hosted client secrets,
 GitHub environment, deployment federation and required secrets. It may add the
 authenticated user as a production reviewer if none exists; review environment
 protection and administrator bypass settings. Private repositories require GitHub
@@ -192,9 +193,38 @@ $repo = gh repo view --json nameWithOwner --jq .nameWithOwner
 gh run watch (Read-Host 'Existing run ID') --repo $repo --exit-status
 ```
 
-This template retains its existing External ID/confidential-client authentication;
-hosted runtime MI is not configured by this initializer. Entra-only SQL can use its
-separate API managed identity. Azure OpenAI continues to use its API key.
+This template retains External ID/confidential-client authentication for localhost and
+uses App Service managed-identity federation for hosted Web authentication. Entra-only
+SQL uses separate API runtime and GitHub migration identities. Azure OpenAI continues
+to use its API key.
+
+Identity responsibilities are intentionally separate:
+
+| Context | Identity used | Configuration owner |
+| --- | --- | --- |
+| Local API/Web/E2E sign-in | `agentstart-*-local-100` confidential-client registrations | Existing .NET user-secrets; tenant policy may require an approved certificate instead of a new password |
+| Hosted development Web sign-in | `agentstart-web-dev-100` with an App Service managed-identity federated credential | GitHub `development` client ID plus the App Service system identity |
+| Hosted API database runtime | UAMI with `API_MANAGED_IDENTITY_CLIENT_ID` | Bicep output and App Service SQL connection string |
+| GitHub database migrations | GitHub OIDC deployment application/client ID | `AZURE_CLIENT_ID` and an Entra-only SQL contained user |
+| Azure SQL Entra administrator | Deployment-owner security group | Group object ID in `SQL_ENTRA_ADMIN_GROUP_OBJECT_ID` |
+
+The service-principal object ID is used for Azure RBAC and diagnostics. It is not the
+identifier passed to Azure SQL `CREATE USER ... WITH SID = ..., TYPE = E`; that SID is
+derived from the Entra application/client ID. The API runtime identity and GitHub
+migration identity are distinct and must not receive each other's permissions.
+
+There is no `localsettings.json` credential file. Checked-in
+`appsettings.Local.json` keeps client IDs and secrets empty. Local setup writes
+existing/approved local credential values to .NET user-secrets. Hosted development
+uses `UseManagedIdentityCredential=true` and receives only non-secret client IDs from
+the `development` environment during CD. This prevents local registrations and
+credentials from becoming hosted development dependencies.
+
+The Goodtocode tenant currently rejects application passwords under its Entra
+application policy. Cloud Prepare therefore never creates Web or E2E app passwords.
+Cloud Complete creates or validates the Web App Service identity's federated identity
+credential on the Web registration. Rerunning the same Prepare/Complete sequence
+reuses the partial registrations created before the original password-policy failure.
 
 ## Retry and options
 
