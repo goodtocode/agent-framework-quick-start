@@ -1,5 +1,5 @@
-﻿using Goodtocode.AgentStart.Presentation.Web.Infrastructure.Http;
-using Goodtocode.AgentStart.Presentation.Web.Features.Chats.Models;
+﻿using Goodtocode.AgentStart.Presentation.Web.Features.Chats.Models;
+using Goodtocode.AgentStart.Presentation.Web.Infrastructure.Http;
 using Goodtocode.AgentStart.Presentation.Web.Library.Auth;
 
 namespace Goodtocode.AgentStart.Presentation.Web.Features.Chats.Services;

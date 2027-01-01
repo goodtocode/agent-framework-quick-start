@@ -5,6 +5,7 @@ BeforeAll {
     $script:passwordProvisioner = Join-Path $PSScriptRoot '..\cd\Set-AzureSqlPasswordUsers.ps1'
     $script:initializer = Join-Path $PSScriptRoot '..\setup\Initialize-Product.ps1'
     $script:federation = Join-Path $PSScriptRoot '..\cd\New-Github-Azure-Federation.ps1'
+    $script:managedIdentityFederation = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\.azure\scripts\entra\Set-EntraAppManagedIdentityFederation.ps1')).Path
     $script:testPassword = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 }
 
@@ -102,6 +103,41 @@ Describe 'Shared federation across environments' {
     }
 }
 
+Describe 'Hosted Web managed identity federation' {
+    It 'creates the expected tenant-scoped federated identity credential' {
+        Mock az {
+            $global:LASTEXITCODE = 0
+            if (($args -join ' ') -match 'federated-credential list') { return '[]' }
+            if (($args -join ' ') -match 'federated-credential create') { return }
+            throw 'Unexpected Azure CLI command.'
+        }.GetNewClosure()
+        & $managedIdentityFederation `
+            -ApplicationClientId '11111111-1111-1111-1111-111111111111' `
+            -ManagedIdentityPrincipalId '22222222-2222-2222-2222-222222222222' `
+            -TenantId '33333333-3333-3333-3333-333333333333'
+        Should -Invoke az -Times 1 -Exactly -ParameterFilter {
+            ($args -join ' ') -match 'federated-credential create' -and
+            ($args | Where-Object { $_ -like '--parameters' }).Count -eq 1 -and
+            ($args | Where-Object { $_ -like '@*federated-credential-*.json' }).Count -eq 1
+        }
+    }
+
+    It 'reuses an exact existing federated identity credential' {
+        $existing = @{
+            name = 'appservice-managed-identity'
+            issuer = 'https://login.microsoftonline.com/33333333-3333-3333-3333-333333333333/v2.0'
+            subject = '22222222-2222-2222-2222-222222222222'
+            audiences = @('api://AzureADTokenExchange')
+        } | ConvertTo-Json -Compress
+        Mock az { $global:LASTEXITCODE = 0; "[$existing]" }
+        & $managedIdentityFederation `
+            -ApplicationClientId '11111111-1111-1111-1111-111111111111' `
+            -ManagedIdentityPrincipalId '22222222-2222-2222-2222-222222222222' `
+            -TenantId '33333333-3333-3333-3333-333333333333'
+        Should -Invoke az -Times 1 -Exactly
+    }
+}
+
 Describe 'Workload deployment targets' {
     BeforeEach {
         $script:outputs = @{
@@ -115,6 +151,7 @@ Describe 'Workload deployment targets' {
             sqlServerKind = @{ type = 'String'; value = 'Existing' }
             apiPrincipalId = @{ type = 'String'; value = '11111111-1111-1111-1111-111111111111' }
             apiManagedIdentityClientId = @{ type = 'String'; value = '22222222-2222-2222-2222-222222222222' }
+            webPrincipalId = @{ type = 'String'; value = '33333333-3333-3333-3333-333333333333' }
         }
         $outputsForMock = $script:outputs
         Mock az -MockWith { $global:LASTEXITCODE = 0; @{ provisioningState = 'Succeeded'; outputs = $outputsForMock } | ConvertTo-Json -Depth 5 }.GetNewClosure()
@@ -332,6 +369,29 @@ Describe 'Deployment scripts' {
             Should -Invoke Invoke-Sqlcmd -Times 0 -Exactly -ParameterFilter { $InputFile }
         }
 
+        It 'fails before migration when the active Azure identity differs from the deployment client ID' {
+            Mock az {
+                $global:LASTEXITCODE = 0
+                if ($args[0] -eq 'account' -and $args[1] -eq 'show') { '22222222-2222-2222-2222-222222222222' }
+                else { throw 'A token must not be acquired for the wrong identity.' }
+            }
+            { & $migrator -ServerHost product.database.windows.net -DatabaseName product -ScriptPath "$TestDrive\migration.sql" -DeploymentClientId '11111111-1111-1111-1111-111111111111' } |
+                Should -Throw '*does not match*deployment application/client ID*'
+            Should -Invoke Invoke-Sqlcmd -Times 0 -Exactly
+        }
+
+        It 'reports the bootstrap action when Azure SQL rejects the token principal' {
+            Mock az {
+                $global:LASTEXITCODE = 0
+                if ($args[0] -eq 'account' -and $args[1] -eq 'show') { '11111111-1111-1111-1111-111111111111' }
+                else { '{"accessToken":"synthetic-test-token"}' }
+            }
+            Mock Invoke-Sqlcmd { throw "Login failed for user '<token-identified principal>'." } -ParameterFilter { $Query }
+            { & $migrator -ServerHost product.database.windows.net -DatabaseName product -ScriptPath "$TestDrive\migration.sql" -DeploymentClientId '11111111-1111-1111-1111-111111111111' } |
+                Should -Throw '*Cloud Complete*application/client ID*'
+            Should -Invoke Invoke-Sqlcmd -Times 0 -Exactly -ParameterFilter { $InputFile }
+        }
+
         It 'uses an explicit SQL migration credential without acquiring an Entra token' {
             $credential = [pscredential]::new('prototype-migrations', (ConvertTo-SecureString $script:testPassword -AsPlainText -Force))
             & $migrator -ServerHost product.database.windows.net -DatabaseName product -ScriptPath "$TestDrive\migration.sql" -SqlCredential $credential
@@ -348,6 +408,10 @@ Describe 'Deployment scripts' {
             $app.IndexOf('name: Provision SQL-auth database access') | Should -BeGreaterThan $app.IndexOf('name: Read exact infrastructure deployment targets')
             $app.IndexOf('name: Deploy SQL script') | Should -BeGreaterThan $app.IndexOf('name: Provision SQL-auth database access')
             $app | Should -Not -Match 'SQL_RUNTIME_USER|SQL_RUNTIME_PASSWORD'
+            $app | Should -Match 'AZURE_DEPLOYMENT_CLIENT_ID: \$\{\{ secrets\.AZURE_CLIENT_ID \}\}'
+            $app | Should -Match '\.DeploymentClientId = \$env:AZURE_DEPLOYMENT_CLIENT_ID'
+            $app | Should -Match 'EntraExternalId:UseManagedIdentityCredential=true'
+            $app | Should -Not -Match 'EntraExternalId:ClientSecret=\$env:WEB_CLIENT_SECRET'
             foreach ($name in @('SQL_ADMIN_USER', 'SQL_ADMIN_PASSWORD', 'SQL_MIGRATION_USER', 'SQL_MIGRATION_PASSWORD')) {
                 $app.Contains('secrets.' + $name) | Should -BeTrue
                 $iac.Contains('secrets.' + $name) | Should -BeTrue
@@ -501,6 +565,7 @@ Describe 'Root setup orchestration' {
         $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-SetupRegistrations' }, $true)
         Invoke-Expression $definition.Extent.Text
         $RepositoryRoot = $setupRoot
+        $Mode = 'Local'
         $apiProject = 'api'
         $webProject = 'web'
         $e2eProject = ''
@@ -589,6 +654,9 @@ $global:SetupTestUpload = $Secrets
         $source.IndexOf('Get-WorkloadDeployment.ps1') | Should -BeLessThan $source.IndexOf('Set-AzureSqlManagedIdentityUsers.ps1')
         $source | Should -Not -Match 'Setup:\$\{Environment\}:\$\{Instance\}|Setup:SecretClientId'
         $source | Should -Match 'Set-GithubDeploymentEnvironments.ps1'
+        $source | Should -Match 'GitHubDeploymentClientId'
+        $source | Should -Match "changed \+= 'AZURE_CLIENT_ID'"
+        $source | Should -Match 'do not|not its service-principal object ID'
         $source | Should -Not -Match 'git (commit|push)|Remove-AzSql|DROP DATABASE'
     }
 

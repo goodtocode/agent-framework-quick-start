@@ -21,7 +21,7 @@ Describe 'Cloud setup session lifecycle' {
     It 'resumes Prepare through Complete without prompting or touching older application entries' {
         $initializer = Join-Path $PSScriptRoot '..\setup\Initialize-Product.ps1'
         $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-        foreach ($directory in @('src/Presentation.Api/Properties', 'src/Presentation.Web/Properties', 'src/Tests.Endtoend.Api', '.azure/scripts/lib', '.github/scripts/cd', '.github/scripts/repo')) {
+        foreach ($directory in @('src/Presentation.Api/Properties', 'src/Presentation.Web/Properties', 'src/Tests.Endtoend.Api', '.azure/scripts/lib', '.azure/scripts/entra', '.github/scripts/cd', '.github/scripts/repo')) {
             New-Item -ItemType Directory -Force (Join-Path $root $directory) | Out-Null
         }
         foreach ($file in @('Contoso.Product.slnx', 'src/Presentation.Api/Presentation.Api.csproj', 'src/Presentation.Web/Presentation.Web.csproj', 'src/Tests.Endtoend.Api/Tests.Endtoend.Api.csproj')) {
@@ -40,10 +40,14 @@ param($EntraInstanceUrl, $TenantId, $ApiAppRegistrationName, $WebAppRegistration
 $global:SetupRegistrationNames = @($ApiAppRegistrationName, $WebAppRegistrationName, $E2EAppRegistrationName)
 '@
         Set-Content (Join-Path $root '.github/scripts/repo/Set-GithubDeploymentEnvironments.ps1') ''
-        Set-Content (Join-Path $root '.github/scripts/repo/New-GithubSecret.ps1') 'throw "No existing secret should be uploaded."'
+        Set-Content (Join-Path $root '.github/scripts/repo/New-GithubSecret.ps1') @'
+param($Secrets)
+if (@($Secrets.Keys) -join ',' -ne 'AZURE_CLIENT_ID') { throw 'Only the reconciled deployment client ID should be uploaded.' }
+'@
         Set-Content (Join-Path $root '.github/scripts/cd/New-Github-Azure-Federation.ps1') '[pscustomobject]@{ ClientId = "synthetic-federation" }'
+        Set-Content (Join-Path $root '.azure/scripts/entra/Set-EntraAppManagedIdentityFederation.ps1') 'param($ApplicationClientId, $ManagedIdentityPrincipalId, $TenantId) $global:SetupLifecycleWebFederation = "$ApplicationClientId|$ManagedIdentityPrincipalId|$TenantId"'
         Set-Content (Join-Path $root '.github/scripts/cd/Get-WorkloadDeployment.ps1') @'
-[pscustomobject]@{ apiEndpoint = 'https://api.example.test'; webEndpoint = 'https://web.example.test'; applicationInsightsResourceId = $null; sqlServerKind = 'SqlAuth' }
+[pscustomobject]@{ apiEndpoint = 'https://api.example.test'; webAppName = 'synthetic-web'; webEndpoint = 'https://web.example.test'; applicationInsightsResourceId = $null; sqlServerKind = 'SqlAuth'; webPrincipalId = '44444444-4444-4444-4444-444444444444' }
 '@
         $api = "$root/src/Presentation.Api/Presentation.Api.csproj"
         $web = "$root/src/Presentation.Web/Presentation.Web.csproj"
@@ -86,7 +90,8 @@ $global:SetupRegistrationNames = @($ApiAppRegistrationName, $WebAppRegistrationN
         finally {
             if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
             if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder }
-            Remove-Variable -Name SetupLifecycleStores, SetupRegistrationNames -Scope Global
+            $global:SetupLifecycleWebFederation | Should -Be 'synthetic-web|44444444-4444-4444-4444-444444444444|synthetic-workload'
+            Remove-Variable -Name SetupLifecycleStores, SetupRegistrationNames, SetupLifecycleWebFederation -Scope Global
         }
     }
 }

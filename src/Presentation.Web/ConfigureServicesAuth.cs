@@ -28,8 +28,12 @@ public static class ConfigureServicesAuth
                     string.IsNullOrWhiteSpace(options.PasswordResetUrl)
                     || Uri.TryCreate(options.PasswordResetUrl, UriKind.Absolute, out _),
                 "Configuration value 'EntraExternalId:PasswordResetUrl' must be an absolute URL when provided.")
-            .Validate(options => !string.IsNullOrWhiteSpace(options.ClientSecret),
-                "Configuration value 'EntraExternalId:ClientSecret' is required for downstream token acquisition.")
+            .Validate(options =>
+                    options.UseManagedIdentityCredential || !string.IsNullOrWhiteSpace(options.ClientSecret),
+                "Configure either 'EntraExternalId:UseManagedIdentityCredential' or 'EntraExternalId:ClientSecret' for downstream token acquisition.")
+            .Validate(options =>
+                    !options.UseManagedIdentityCredential || string.IsNullOrWhiteSpace(options.ClientSecret),
+                "Configure only one Web credential: managed identity or client secret.")
             .ValidateOnStart();
 
         var entraExternalIdOptions = configuration
@@ -46,7 +50,12 @@ public static class ConfigureServicesAuth
                     options.Instance = entraExternalIdOptions.Instance;
                     options.TenantId = entraExternalIdOptions.TenantId;
                     options.ClientId = entraExternalIdOptions.ClientId;
-                    options.ClientSecret = entraExternalIdOptions.ClientSecret;
+                    options.ClientSecret = entraExternalIdOptions.UseManagedIdentityCredential
+                        ? null
+                        : entraExternalIdOptions.ClientSecret;
+                    options.ClientCredentialsUsingManagedIdentity = entraExternalIdOptions.UseManagedIdentityCredential
+                        ? new CertificatelessOptions { IsEnabled = true }
+                        : null;
                     options.SignInScheme = OpenIdConnectDefaults.AuthenticationScheme;
                     options.Scope.Add($"api://{backendApiOptions.ClientId}/access_as_user");
                 })

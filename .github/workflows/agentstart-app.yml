@@ -366,6 +366,7 @@ jobs:
         env:
           SQL_MIGRATION_USER: ${{ secrets.SQL_MIGRATION_USER }}
           SQL_MIGRATION_PASSWORD: ${{ secrets.SQL_MIGRATION_PASSWORD }}
+          AZURE_DEPLOYMENT_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
         run: |
           if (-not (Get-Module -ListAvailable SqlServer | Where-Object { $_.Version -ge [version]'22.0' })) {
             Install-Module SqlServer -MinimumVersion 22.0 -Scope CurrentUser -Force
@@ -374,6 +375,10 @@ jobs:
           if ($env:SQL_AUTHENTICATION -eq 'SqlAuth') {
             if (-not $env:SQL_MIGRATION_USER -or -not $env:SQL_MIGRATION_PASSWORD) { throw "Configure the separate SQL migration credential." }
             $authentication.SqlCredential = [pscredential]::new($env:SQL_MIGRATION_USER, (ConvertTo-SecureString $env:SQL_MIGRATION_PASSWORD -AsPlainText -Force))
+          }
+          else {
+            if (-not $env:AZURE_DEPLOYMENT_CLIENT_ID) { throw "Configure AZURE_CLIENT_ID for Entra-only SQL migration." }
+            $authentication.DeploymentClientId = $env:AZURE_DEPLOYMENT_CLIENT_ID
           }
           & ./.github/scripts/cd/Invoke-AzureSqlMigration.ps1 -ServerHost $env:SQL_SERVER_HOST -DatabaseName $env:SQLDB_NAME -ScriptPath $env:MIGRATION_ARTIFACT_PATH @authentication
 
@@ -434,7 +439,6 @@ jobs:
           EEID_TENANT_ID: ${{ secrets.EEID_TENANT_ID }}
           EEID_INSTANCE: ${{ secrets.EEID_INSTANCE }}
           WEB_CLIENT_ID: ${{ secrets.WEB_CLIENT_ID }}
-          WEB_CLIENT_SECRET: ${{ secrets.WEB_CLIENT_SECRET }}
           API_CLIENT_ID: ${{ secrets.API_CLIENT_ID }}
           BACKEND_API_BASE_URL: ${{ env.BACKEND_API_BASE_URL }}
         run: |
@@ -457,7 +461,7 @@ jobs:
             "EntraExternalId:Instance=$env:EEID_INSTANCE",
             "EntraExternalId:TenantId=$env:EEID_TENANT_ID",
             "EntraExternalId:ClientId=$env:WEB_CLIENT_ID",
-            "EntraExternalId:ClientSecret=$env:WEB_CLIENT_SECRET",
+            "EntraExternalId:UseManagedIdentityCredential=true",
             "EntraExternalId:ValidateAuthority=$env:EEID_VALIDATE_AUTHORITY",
             "BackendApi:BaseUrl=$backendUrl",
             "BackendApi:ClientId=$env:API_CLIENT_ID"

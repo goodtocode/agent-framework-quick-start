@@ -1,7 +1,7 @@
-using Goodtocode.SecuredHttpClient.Middleware;
-using Microsoft.Identity.Web;
-using Microsoft.Extensions.Options;
 using Goodtocode.AgentStart.Presentation.Web.Options;
+using Goodtocode.SecuredHttpClient.Middleware;
+using Microsoft.Extensions.Options;
+using Microsoft.Identity.Web;
 
 namespace Goodtocode.AgentStart.Presentation.Web.Library.Auth.Middleware;
 
