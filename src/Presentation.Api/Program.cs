@@ -50,6 +50,8 @@ void UseSwaggerUiConfigs()
 
     app.UseSwaggerUI(options =>
     {
+        options.ConfigObject.AdditionalItems["tagsSorter"] = "alpha";
+        options.ConfigObject.AdditionalItems["operationsSorter"] = "alpha";
         if (providers == null) return;
         foreach (var description in providers.ApiVersionDescriptions)
             options.SwaggerEndpoint($"../swagger/{description.GroupName}/swagger.json",

@@ -18,17 +18,11 @@ public static class MyChatSessionEndpoints
     public static IEndpointRouteBuilder MapMyChatSessionEndpoints(this IEndpointRouteBuilder endpoints, ApiVersionSet versionSet)
     {
         var group = endpoints
-            .MapGroup("api/v{version:apiVersion}/my/chat")
+            .MapGroup("api/v{version:apiVersion}/my/chat-sessions")
             .RequireAuthorization();
         group.WithApiVersionSet(versionSet).HasApiVersion(new ApiVersion(1, 0));
 
-        group.MapGet("ChatSessions", GetAll)
-            .WithName("GetMyChatSessions")
-            .Produces<ICollection<ChatSessionDto>>(StatusCodes.Status200OK)
-            .Produces(StatusCodes.Status401Unauthorized)
-            .Produces(StatusCodes.Status500InternalServerError);
-
-        group.MapGet("Paginated", GetPaginated)
+        group.MapGet("", GetPaginated)
             .WithName("GetMyChatSessionsPaginated")
             .Produces<PaginatedList<ChatSessionDto>>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status401Unauthorized)
@@ -56,12 +50,6 @@ public static class MyChatSessionEndpoints
             .Produces(StatusCodes.Status500InternalServerError);
 
         return endpoints;
-    }
-
-    private static async Task<IResult> GetAll(ISender sender)
-    {
-        var sessions = await sender.Send(new GetMyChatSessionsQuery());
-        return ApiResponseMapper.ListOrOk(sessions);
     }
 
     private static async Task<IResult> GetPaginated(

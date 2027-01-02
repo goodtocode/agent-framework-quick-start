@@ -61,6 +61,9 @@ public static class ConfigureServices
                     Scheme = "bearer"
                 });
 
+            setupAction.TagActionsBy(api => [GetApiTag(api.RelativePath)]);
+            setupAction.OrderActionsBy(api => $"{api.RelativePath}_{api.HttpMethod}");
+
             setupAction.MapType<decimal>(() =>
                 new OpenApiSchema
                 {
@@ -71,6 +74,23 @@ public static class ConfigureServices
         services.ConfigureOptions<ConfigureSwaggerOptions>();
 
         return services;
+    }
+
+    private static string GetApiTag(string? relativePath)
+    {
+        var segments = (relativePath ?? string.Empty)
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Where(segment => !segment.StartsWith("api", StringComparison.OrdinalIgnoreCase)
+                && !segment.StartsWith("v{", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var resource = segments.FirstOrDefault(segment =>
+            !segment.Equals("my", StringComparison.OrdinalIgnoreCase) &&
+            !segment.Equals("our", StringComparison.OrdinalIgnoreCase) &&
+            !segment.Equals("admin", StringComparison.OrdinalIgnoreCase));
+        return string.IsNullOrWhiteSpace(resource)
+            ? "General"
+            : string.Join(' ', resource.Split('-').Select(part =>
+                char.ToUpperInvariant(part[0]) + part[1..]));
     }
 
     /// <summary>

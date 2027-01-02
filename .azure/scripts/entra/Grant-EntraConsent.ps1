@@ -124,7 +124,7 @@ if ($AutoConsent) {
 
     # E2E — application role assignment already handled by New-EntraAppRegistration.ps1 (-Type E2E)
     if ($e2eSp) {
-        Write-Host "  E2E app role assignments are managed by New-EntraAppRegistration.ps1 (-Type E2E) (Asset.Automation)."
+        Write-Host "  E2E app role assignments are managed by New-EntraAppRegistration.ps1 (-Type E2E) (Automation)."
     }
 
     Write-Host "Programmatic admin consent complete." -ForegroundColor Green

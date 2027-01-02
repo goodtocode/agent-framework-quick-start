@@ -17,7 +17,7 @@ public static class MyChatMessageEndpoints
     public static IEndpointRouteBuilder MapMyChatMessageEndpoints(this IEndpointRouteBuilder endpoints, ApiVersionSet versionSet)
     {
         var group = endpoints
-            .MapGroup("api/v{version:apiVersion}/my/messages")
+            .MapGroup("api/v{version:apiVersion}/my/chat-messages")
             .RequireAuthorization();
         group.WithApiVersionSet(versionSet).HasApiVersion(new ApiVersion(1, 0));
 
@@ -28,7 +28,7 @@ public static class MyChatMessageEndpoints
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status500InternalServerError);
 
-        group.MapGet("Paginated", GetPaginated)
+        group.MapGet("", GetPaginated)
             .WithName("GetMyChatMessagesPaginated")
             .Produces<PaginatedList<ChatMessageDto>>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status401Unauthorized)

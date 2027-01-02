@@ -29,7 +29,7 @@ public static class PlaybookCatalogEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status404NotFound);
 
-        group.MapGet("by-key/{key}", GetPlaybookByKey)
+        group.MapGet("{key}", GetPlaybookByKey)
             .WithName("GetPlaybookByKey")
             .Produces<PlaybookDto>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status401Unauthorized)

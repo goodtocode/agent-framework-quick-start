@@ -2,9 +2,10 @@
 
 public struct UserRoles
 {
-    public const string Owner = "AssetOwner";
-    public const string Editor = "AssetEditor";
-    public const string Viewer = "AssetViewer";
+    public const string Administrator = "Administrator";
+    public const string Contributor = "Contributor";
+    public const string Member = "Member";
+    public const string Reader = "Reader";
 }
 
 /// <summary>
@@ -20,9 +21,16 @@ public class UserContext() : IUserContext
     public string LastName { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
     public IEnumerable<string> Roles { get; private set; } = [];
-    public bool CanView => Roles.Contains(UserRoles.Owner) || Roles.Contains(UserRoles.Editor) || Roles.Contains(UserRoles.Viewer);
-    public bool CanEdit => Roles.Contains(UserRoles.Owner) || Roles.Contains(UserRoles.Editor);
-    public bool CanDelete => Roles.Contains(UserRoles.Owner);
+    public bool CanView =>
+        Roles.Contains(UserRoles.Reader) ||
+        Roles.Contains(UserRoles.Member) ||
+        Roles.Contains(UserRoles.Contributor) ||
+        Roles.Contains(UserRoles.Administrator);
+    public bool CanEdit =>
+        Roles.Contains(UserRoles.Member) ||
+        Roles.Contains(UserRoles.Contributor) ||
+        Roles.Contains(UserRoles.Administrator);
+    public bool CanDelete => Roles.Contains(UserRoles.Administrator);
 
     public static UserContext Create(IClaimsReader claimsReader)
     {

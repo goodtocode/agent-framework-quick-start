@@ -115,7 +115,7 @@ $apiArgs = @{
     AppRegistrationName = $ApiAppRegistrationName
 }
 if ($E2EAdditionalApiRoles.Count -gt 0) {
-    $apiArgs.ApplicationRoles = @(@('Asset.Automation') + $E2EAdditionalApiRoles | Select-Object -Unique)
+    $apiArgs.ApplicationRoles = @(@('Automation') + $E2EAdditionalApiRoles | Select-Object -Unique)
     $apiArgs.StrictApplicationRoles = $E2EAdditionalApiRoles
 }
 $api = Invoke-Registration -Label 'API' -Arguments $apiArgs
@@ -177,7 +177,7 @@ if ($IncludeE2E) {
         TenantId            = $TenantId
         AppRegistrationName = $E2EAppRegistrationName
         ApiAppId            = $api.AppId
-        ApiRole             = @(@('Asset.Automation') + $E2EAdditionalApiRoles | Select-Object -Unique)
+        ApiRole             = @(@('Automation') + $E2EAdditionalApiRoles | Select-Object -Unique)
         ProjectName         = (Get-DotnetProjectName $E2EProjectPath)
         SkipPrerequisites   = $true
     }

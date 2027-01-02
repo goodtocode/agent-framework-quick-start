@@ -51,7 +51,7 @@ param(
     # Web and E2E: the API registration they call. Required for E2E, optional for Web.
     [string]$ApiAppId,
     [string[]]$ApiScopes = @('access_as_user', 'assets.read', 'assets.edit', 'assets.delete'),
-    [string[]]$ApiRole = @('Asset.Automation'),
+    [string[]]$ApiRole = @('Automation'),
 
     # Api: what the resource server exposes.
     [string[]]$Scopes = @('access_as_user', 'assets.read', 'assets.edit', 'assets.delete'),
@@ -86,13 +86,13 @@ $graphAppId = '00000003-0000-0000-c000-000000000000'
 # ── Defaults that depend on -Type ─────────────────────────────────────────────
 if (-not $PSBoundParameters.ContainsKey('UserRoles')) {
     $UserRoles = switch ($Type) {
-        'Api' { @('AssetViewer', 'AssetEditor', 'AssetAdmin') }
-        'Web' { @('Asset.Admin') }
+        'Api' { @('Reader', 'Member', 'Contributor', 'Administrator') }
+        'Web' { @('Administrator') }
         default { @() }
     }
 }
 if (-not $PSBoundParameters.ContainsKey('ApplicationRoles')) {
-    $ApplicationRoles = if ($Type -eq 'Api') { @('Asset.Automation') } else { @() }
+    $ApplicationRoles = if ($Type -eq 'Api') { @('Automation') } else { @() }
 }
 if (-not $PSBoundParameters.ContainsKey('IdTokenClaims')) {
     $IdTokenClaims = @(if ($Type -eq 'Web') { @('email', 'family_name', 'given_name', 'preferred_username', 'upn', 'ctry', 'ipaddr') })
@@ -166,11 +166,11 @@ $knownText = @{
     'assets.delete'  = @('Delete assets', 'Allows the app to delete asset data.', 'Delete your assets', 'Allows the app to delete your assets.')
 }
 $knownRoles = @{
-    'AssetViewer'      = @('Asset Viewer', 'Can view assets only.')
-    'AssetEditor'      = @('Asset Editor', 'Can view and edit assets.')
-    'AssetAdmin'       = @('Asset Admin', 'Can view, edit, and delete assets.')
-    'Asset.Admin'      = @('Multi-tenant Admins', 'Administrators with ability to manage all tenant settings.')
-    'Asset.Automation' = @('Asset Automation', 'Machine-level automation access for CI/CD and E2E testing.')
+    'Reader'        = @('Reader', 'Can view authorized product information.')
+    'Member'        = @('Member', 'Can use authorized product capabilities.')
+    'Contributor'   = @('Contributor', 'Can create and update authorized product content.')
+    'Administrator' = @('Administrator', 'Can administer the organization and product.')
+    'Automation'    = @('Automation', 'Machine-level automation access for CI/CD and E2E testing.')
 }
 
 function ConvertTo-ScopeSpec($s) {

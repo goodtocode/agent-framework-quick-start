@@ -22,7 +22,7 @@ param(
     [string]$ExpectedLogoutUri = "https://localhost:6195/signout-callback-oidc",
     [string]$RequiredApiScope = "access_as_user",
     [string]$E2EAppRegistrationName = "",
-    [string]$ApiRole = "Asset.Automation"
+    [string]$ApiRole = "Automation"
 )
 
 $failedChecks = New-Object System.Collections.Generic.List[string]

@@ -57,6 +57,8 @@
 ## Command and Query Guidelines
 - Commands and queries in Core.Application must remain presentation/infrastructure-agnostic; formatting and response shaping for agent/tool interactions belong in Infrastructure.AgentFramework tools/adapters, not in application handlers.
 - Pair each command/query and handler with a separate validator, use the appropriate user-scoped request and validator base, and call feature guards instead of throwing directly in handlers. Follow `docs/governance/coding-standards.md`.
+- Follow `docs/governance/api-route-conventions.md` for route nesting, kebab-case naming,
+  query-based pagination/filtering, operation IDs, and Swagger tags.
 
 ## SEO and Component Usage
 - Prefer Blazor components over raw HTML to enhance maintainability and reusability.
